@@ -314,7 +314,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.21</span>
+          <span class="ver-badge" id="verTop">v4.22</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -333,7 +333,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 
   <!-- Main Tabs -->
   <nav class="tabs no-print" id="mainTabs">
-    <button type="button" class="tab active" data-tab="haikuai">海快明細</button>
+    <button type="button" class="tab active" data-tab="haikuai">交易明細</button>
     <button type="button" class="tab" data-tab="zhu2">朱二</button>
     <button type="button" class="tab" data-tab="address">收貨地址</button>
     <button type="button" class="tab" data-tab="overview">總覽</button>
@@ -374,7 +374,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.21</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
+    <div>阿里貿易 <span id="verFoot">v4.22</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
@@ -401,7 +401,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.21';
+var APP_VERSION = 'v4.22';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1194,7 +1194,7 @@ function buildPrettyWorkbook(){
     0,
     [0, 12]
   );
-  XLSX.utils.book_append_sheet(wb, wsHk, '海快明細');
+  XLSX.utils.book_append_sheet(wb, wsHk, '交易明細');
 
   // 2. 朱二（先由舊到新計算正確累計餘額，再依 APP 排序反轉為最新在最上）
   var z2List = DATA.zhu2.map(function(r, i){
@@ -1904,9 +1904,9 @@ function openShipDialog(){
 function renderHaikuai(){
   var el = $('view-haikuai');
   if (!DATA.hasData && !DATA.haikuai.length){
-    renderEmptyBox(el, '海快明細', '尚未匯入 Excel，或直接點「+ 新增海快」開始記錄。');
+    renderEmptyBox(el, '交易明細', '尚未匯入 Excel，或直接點「+ 新增交易」開始記錄。');
     el.querySelector('.empty').insertAdjacentHTML('beforeend',
-      ' <button type="button" class="btn btn-sm" id="btnAddHkEmpty" style="margin-left:6px">+ 新增海快</button>');
+      ' <button type="button" class="btn btn-sm" id="btnAddHkEmpty" style="margin-left:6px">+ 新增交易</button>');
     $('btnAddHkEmpty').addEventListener('click', function(){ openHaikuaiModal(null); });
     return;
   }
@@ -1961,12 +1961,12 @@ function renderHaikuai(){
   var html =
     '<div class="card">' +
       '<div class="card-head">' +
-        '<div><h3 class="card-title">海快明細（共 ' + fmtInt(filtered.length) + ' 筆）</h3>' +
+        '<div><h3 class="card-title">交易明細（共 ' + fmtInt(filtered.length) + ' 筆）</h3>' +
         '<div class="card-sub">目前匯率：<strong>' + fmtDec(curRates.rate, 2) + '</strong>｜運台：<strong>' + fmtDec(curRates.shipRate, 2) + '</strong>｜台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg｜<span style="color:#a82216;font-weight:700">紅=已到台</span>・<span style="color:#b56509;font-weight:700">桔=已發未到</span>・<span>黑=未發</span></div></div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
           '<button type="button" class="btn btn-sm" id="btnOpenFreight">運費表/餘資(' + fmtDec(num(DATA.shipCredit), 1) + ')</button>' +
           '<button type="button" class="btn btn-sm" id="btnOpenAlipay">支付寶代付訊息</button>' +
-          '<button type="button" class="btn btn-primary btn-sm" id="btnAddHk">+ 新增海快</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btnAddHk">+ 新增交易</button>' +
         '</div>' +
       '</div>' +
       (selCount > 0 ?
@@ -2186,7 +2186,7 @@ function openHaikuaiModal(rec){
     '</div>' +
     '<div class="calc-out" id="mHkPreview"></div>';
 
-  openModal(isEdit ? '編輯海快紀錄' : '新增海快紀錄', body, function(){
+  openModal(isEdit ? '編輯交易紀錄' : '新增交易紀錄', body, function(){
     var item = ($('mHkItem').value || '').trim();
     if (!item){ toast('請輸入商品名稱'); return; }
     var target = isEdit ? rec : { id: 'hk_new_' + Date.now() };
@@ -2246,7 +2246,7 @@ function openHaikuaiModal(rec){
     var tsv = [target.rate, target.shipRate, target.cat, target.tracking, target.item, target.rmb, target.qty, target.weight].join('\t');
     var tipPrefix = syncedZ2 ? '已儲存並同步匯入「朱二」（支出 ' + fmtInt(target.twdTotal) + ' 元）！' : '已儲存「' + target.item + '」（含運 ' + fmtInt(target.twdTotal) + ' 元）。';
     showCopyBanner(tipPrefix + '可一鍵複製 A–H 欄貼回原 Excel，發貨日請貼 P 欄：' + (target.shipDate || '—'), tsv);
-    toast(syncedZ2 ? '已新增海快並同步匯入「朱二」' : (isEdit ? '已更新海快紀錄' : '已新增海快紀錄'));
+    toast(syncedZ2 ? '已新增交易並同步匯入「朱二」' : (isEdit ? '已更新交易紀錄' : '已新增交易紀錄'));
   });
 
   if (!isEdit && $('mHkSyncZ2')){
@@ -2838,7 +2838,7 @@ function renderZhu2Into(body, rerender){
 function renderZhu2Tab(){
   var el = $('view-zhu2');
   if (!DATA.hasData && !DATA.zhu2.length){
-    renderEmptyBox(el, '朱二帳本', '匯入 Excel 後即可檢視朱二明細；或於「海快明細」新增且分類填 2 時會自動匯入這裡。');
+    renderEmptyBox(el, '朱二帳本', '匯入 Excel 後即可檢視朱二明細；或於「交易明細」新增且分類填 2 時會自動匯入這裡。');
     return;
   }
   renderZhu2Into(el, renderZhu2Tab);
@@ -3569,7 +3569,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.21').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.22').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
