@@ -314,7 +314,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.20</span>
+          <span class="ver-badge" id="verTop">v4.21</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -374,7 +374,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.20</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
+    <div>阿里貿易 <span id="verFoot">v4.21</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
@@ -401,7 +401,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.20';
+var APP_VERSION = 'v4.21';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1476,15 +1476,6 @@ function renderOverview(){
       }).join('') +
       '</div>' +
     '</div>';
-
-  if (DATA.banks.length){
-    html += '<div class="card"><div class="card-head"><h3 class="card-title">銀行餘額摘要（來自朱二存）</h3><span class="card-sub">合計：' + fmtInt(bankTotal) + '</span></div>' +
-      '<div class="bank-grid">' +
-      DATA.banks.map(function(b){
-        return '<div class="bank-box"><div class="b-name">' + esc(b.name) + '</div><div class="b-val">' + fmtInt(b.val) + '</div></div>';
-      }).join('') +
-      '</div></div>';
-  }
 
   el.innerHTML = html;
   el.querySelectorAll('.sheet-pill').forEach(function(btn){
@@ -3578,7 +3569,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.20').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.21').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
