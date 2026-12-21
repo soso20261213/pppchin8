@@ -136,6 +136,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 .st-sel.st-pending{background:#f4f2ee;border-color:#ccc6bc;color:#4a433b}
 .note-chip{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:6px;background:#fff4d6;border:1px solid #e6c67c;color:#7a4e05;font-size:11px;font-weight:700;cursor:pointer;max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .note-chip:hover{background:#ffe9b0}
+.prepaid-chip{display:inline-block;margin:3px 4px 0 0;padding:1px 6px;border-radius:6px;background:#e6f2fc;border:1px solid #9cc4e8;color:#1d5488;font-size:10.5px;font-weight:700;vertical-align:middle}
 .bill-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .bill-chip{border-radius:10px;padding:8px 10px;border:1px solid var(--border);text-align:center}
 .bill-chip .bc-l{font-size:11px;font-weight:700;opacity:.88}
@@ -283,7 +284,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v3.9</span>
+          <span class="ver-badge" id="verTop">v4.0</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -345,7 +346,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v3.9</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v4.0</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -372,7 +373,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v3.9';
+var APP_VERSION = 'v4.0';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -594,11 +595,22 @@ function calcHaikuai(row){
   var twdUnit = (qty > 0) ? (twdTotal / qty) : 0;
   return { twdTotal: round2(twdTotal), twdUnit: round2(twdUnit) };
 }
+function isPrepaidItem(r){
+  return r.prepaid === true || String(r.item || '').indexOf('已付') > -1;
+}
+function extractPrepaidRmb(itemName){
+  var s = String(itemName || '');
+  var m1 = s.match(/已付\s*(\d+(?:\.\d+)?)/);
+  if (m1) return num(m1[1]);
+  var m2 = s.match(/(\d+(?:\.\d+)?)\s*已付/);
+  if (m2) return num(m2[1]);
+  return 0;
+}
 function recalcHaikuaiRow(row){
   var rate = num(row.rate);
   var ship = num(row.shipRate);
   var weight = num(row.weight);
-  var rmb = num(row.rmb);
+  var rmb = row.prepaid ? 0 : num(row.rmb);
   var qty = num(row.qty);
   row.twdTotal = round2(((ship * weight) + rmb) * rate);
   row.twdUnit = qty > 0 ? round2(row.twdTotal / qty) : 0;
@@ -1207,6 +1219,9 @@ function buildForwarderMessage(items, transport, shipDate, addrText){
     var parts = [];
     var qty = num(r.qty);
     var rmb = num(r.rmb);
+    if (rmb === 0 && isPrepaidItem(r)){
+      rmb = extractPrepaidRmb(r.item);
+    }
     var wt = num(r.weight);
     totQty += qty;
     totRmb += rmb;
@@ -1640,7 +1655,10 @@ function renderHaikuai(){
             '<option value="received" ' + (st==='received'?'selected':'') + '>已到台</option>' +
           '</select></td>' +
           '<td style="white-space:nowrap">' + esc(dateLabel) + '</td>' +
-          '<td><strong>' + esc(r.item || '—') + '</strong>' + (r.note ? '<br><button type="button" class="note-chip" data-hk-note="' + esc(r.id) + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') + '</td>' +
+          '<td><strong>' + esc(r.item || '—') + '</strong>' +
+            (isPrepaidItem(r) ? '<br><span class="prepaid-chip" title="朱二已付貨款，此處僅計運費">已付貨款・僅運費</span>' : '') +
+            (r.note ? (isPrepaidItem(r) ? '' : '<br>') + '<button type="button" class="note-chip" data-hk-note="' + esc(r.id) + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') +
+          '</td>' +
           '<td class="ctr"><span class="tag">' + esc(r.cat || '—') + '</span></td>' +
           '<td class="num">' + (num(r.rate) > 0 ? fmtDec(r.rate, 2) : '—') + '</td>' +
           '<td class="num">' + fmtDec(r.qty, 1) + '</td>' +
@@ -1798,6 +1816,7 @@ function openHaikuaiModal(rec){
       '<div class="field"><label>分類 (C欄｜填 2 自動匯入「朱二」)</label><input id="mHkCat" placeholder="空白 / 1 / 2 / 4 / 5" value="' + esc(r.cat) + '"></div>' +
       '<div class="field"><label>運單號 (D欄)</label><input id="mHkTrack" value="' + esc(r.tracking) + '"></div>' +
       '<div class="field"><label>發貨日 (P欄)</label><input id="mHkDate" value="' + esc(r.shipDate) + '"></div>' +
+      '<div class="field full"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:#1d5488"><input type="checkbox" class="chk" id="mHkPrepaid" ' + (isPrepaidItem(r) ? 'checked' : '') + '> 朱二已自行付完人民幣貨款（台幣只算運費）</label></div>' +
       '<div class="field full"><label>尺寸 / 商品註記（同步 Excel 紅色註記與 R欄）</label><textarea id="mHkNote" class="msg-box" style="min-height:80px" placeholder="例如：底部 14.8×8.6、四角圓弧 7.5R...">' + esc(r.note || '') + '</textarea></div>' +
       (!isEdit ? '<div class="field full"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--accent-dark)"><input type="checkbox" id="mHkSyncZ2" style="width:auto"> 分類為「2」時，同步寫入「朱二」帳本（支出 = 台幣含運）</label></div>' : '') +
     '</div>' +
@@ -1817,6 +1836,7 @@ function openHaikuaiModal(rec){
     target.item = item;
     target.shipDate = ($('mHkDate').value || '').trim();
     target.note = ($('mHkNote').value || '').trim();
+    target.prepaid = $('mHkPrepaid').checked;
     recalcHaikuaiRow(target);
     if (target.rate > 0) DATA.lastRate = target.rate;
     if (target.shipRate > 0) DATA.lastShipRate = target.shipRate;
@@ -1869,15 +1889,24 @@ function openHaikuaiModal(rec){
   }
 
   function updatePrev(){
-    var tot = ((num($('mHkShip').value) * num($('mHkWeight').value)) + num($('mHkRmb').value)) * num($('mHkRate').value);
+    var isPp = $('mHkPrepaid').checked;
+    var rmbForCalc = isPp ? 0 : num($('mHkRmb').value);
+    var tot = ((num($('mHkShip').value) * num($('mHkWeight').value)) + rmbForCalc) * num($('mHkRate').value);
     var q = num($('mHkQty').value);
     var unit = q > 0 ? tot / q : 0;
     $('mHkPreview').innerHTML =
-      '<div><div class="co-label">預估台幣總價含運 (I欄)</div><div class="co-val">' + fmtInt(tot) + '</div></div>' +
+      '<div><div class="co-label">預估台幣總價' + (isPp ? '（僅運費）' : '含運') + ' (I欄)</div><div class="co-val">' + fmtInt(tot) + '</div></div>' +
       '<div><div class="co-label">預估單件台幣 (J欄)</div><div class="co-val">' + fmtDec(unit, 1) + '</div></div>';
   }
   ['mHkRate','mHkShip','mHkRmb','mHkWeight','mHkQty'].forEach(function(id){
     $(id).addEventListener('input', updatePrev);
+  });
+  $('mHkPrepaid').addEventListener('change', updatePrev);
+  $('mHkItem').addEventListener('input', function(){
+    if (this.value.indexOf('已付') > -1 && !$('mHkPrepaid').checked){
+      $('mHkPrepaid').checked = true;
+      updatePrev();
+    }
   });
   updatePrev();
 }
@@ -2748,7 +2777,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=3.9').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.0').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
