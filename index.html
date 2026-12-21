@@ -238,7 +238,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v1.5</span>
+          <span class="ver-badge" id="verTop">v1.6</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -299,7 +299,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v1.5</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v1.6</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -326,7 +326,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v1.5';
+var APP_VERSION = 'v1.6';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1007,15 +1007,20 @@ function openAlipayDialog(){
     '<div class="form-grid" style="margin-bottom:10px">' +
       '<div class="field"><label>下單筆數</label><input id="apQty" type="number" min="1" step="1" value="5"></div>' +
       '<div class="field"><label>單筆金額 (元)</label><input id="apUnit" type="number" step="0.1" value="199.5"></div>' +
-      '<div class="field full"><label>支付寶帳號（僅存本機，會自動記住）</label><input id="apAcc" placeholder="例如：xxxx@（僅存於您的瀏覽器）" value="' + esc(savedAcc) + '"></div>' +
+      '<div class="field full" style="display:flex;flex-direction:row;gap:18px;align-items:center;flex-wrap:wrap;padding:6px 0">' +
+        '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:700;color:var(--ink)"><input type="checkbox" class="chk" id="apKeepShip"> 存餘運資</label>' +
+        '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:700;color:var(--accent-dark)"><input type="checkbox" class="chk" id="apToAlipay" checked> 轉支付寶（扣 0.006 手續費）</label>' +
+      '</div>' +
+      '<div class="field full" id="apAccWrap"><label>支付寶帳號（僅存本機，會自動記住）</label><input id="apAcc" placeholder="例如：xxxx@（僅存於您的瀏覽器）" value="' + esc(savedAcc) + '"></div>' +
     '</div>' +
-    '<div class="field"><label>訊息預覽（可修改後直接複製貼上）</label><textarea id="apMsg" class="msg-box" style="min-height:110px"></textarea></div>';
+    '<div class="calc-out" id="apCalcOut" style="margin-bottom:10px"></div>' +
+    '<div class="field"><label>訊息預覽（可修改後直接複製貼上）</label><textarea id="apMsg" class="msg-box" style="min-height:120px"></textarea></div>';
 
-  openModal('支付寶代付訊息產生器', body, function(){
+  openModal('代付 / 存餘運資訊息產生器', body, function(){
     var acc = ($('apAcc').value || '').trim();
     DATA.alipayAccount = acc;
     saveData();
-    copyText($('apMsg').value, '已複製支付寶代付訊息！');
+    copyText($('apMsg').value, '已複製訊息！');
     closeModal();
   });
   $('modalSave').textContent = '複製訊息';
@@ -1024,10 +1029,41 @@ function openAlipayDialog(){
     var q = num($('apQty').value);
     var u = num($('apUnit').value);
     var tot = round2(q * u);
+    var fee = round2(tot * 0.006);
+    var net = round2(tot - fee);
+    var keepShip = $('apKeepShip').checked;
+    var toAlipay = $('apToAlipay').checked;
     var acc = ($('apAcc').value || '').trim();
-    $('apMsg').value = '剛下了' + q + '筆' + u + '合計' + tot + '元\n請扣除手續費後幫我轉到' + (acc || '（請填支付寶帳號）') + '感謝';
+
+    $('apAccWrap').style.display = toAlipay ? '' : 'none';
+    if (toAlipay){
+      $('apCalcOut').style.display = '';
+      $('apCalcOut').innerHTML =
+        '<div><div class="co-label">下單合計</div><div class="co-val">' + fmtDec(tot, 2) + '</div></div>' +
+        '<div><div class="co-label">手續費 (0.6%) / 實轉</div><div class="co-val" style="font-size:15px">' + fmtDec(fee, 2) + ' / <span style="color:var(--accent)">' + fmtDec(net, 2) + '</span></div></div>';
+    } else {
+      $('apCalcOut').style.display = '';
+      $('apCalcOut').innerHTML =
+        '<div><div class="co-label">下單合計（全存運資）</div><div class="co-val">' + fmtDec(tot, 2) + '</div></div>' +
+        '<div><div class="co-label">手續費</div><div class="co-val">0</div></div>';
+    }
+
+    var head = '剛下了' + q + '筆' + u + '合計' + tot + '元';
+    var accTxt = acc || '（請填支付寶帳號）';
+    var msg = head;
+    if (keepShip && toAlipay){
+      msg += '\n部分請幫我存餘運資，其餘請扣除手續費(0.6%)後幫我轉到' + accTxt + '感謝';
+      msg += '\n（若全轉：手續費約' + fee + '，實轉約' + net + '）';
+    } else if (toAlipay){
+      msg += '\n請扣除手續費(0.6%)後幫我轉到' + accTxt + '感謝';
+      msg += '\n（手續費約' + fee + '，實轉約' + net + '）';
+    } else if (keepShip){
+      msg += '\n請幫我存餘運資感謝';
+    }
+    $('apMsg').value = msg;
   }
   ['apQty','apUnit','apAcc'].forEach(function(id){ $(id).addEventListener('input', refreshAp); });
+  ['apKeepShip','apToAlipay'].forEach(function(id){ $(id).addEventListener('change', refreshAp); });
   refreshAp();
 }
 
