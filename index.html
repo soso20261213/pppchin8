@@ -284,7 +284,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.5</span>
+          <span class="ver-badge" id="verTop">v4.6</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -346,7 +346,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.5</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v4.6</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -373,7 +373,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.5';
+var APP_VERSION = 'v4.6';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1443,7 +1443,7 @@ function openShipDialog(){
       '<div class="field full"><label>手動單價覆寫 (選填，海運請填)</label><input id="sdRateOverride" type="number" step="0.5" placeholder="留空自動套用價目表"></div>' +
     '</div>' +
     '<div class="calc-out" id="sdFreightOut" style="margin-bottom:10px"></div>' +
-    '<div class="field" style="margin-bottom:10px"><label>選擇收貨地址（共 ' + addrs.length + ' 筆，來自匯入的「地址」分頁）</label>' + addrHtml + '</div>' +
+    '<div class="field" style="margin-bottom:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px"><label style="margin:0">選擇收貨地址（共 ' + addrs.length + ' 筆）</label><button type="button" class="btn btn-sm" id="sdManageAddr">管理／修改地址</button></div>' + addrHtml + '</div>' +
     '<div class="field" style="margin-bottom:8px"><label>集運訊息預覽（可直接修改後複製貼上給集運公司）</label><textarea id="sdMsg" class="msg-box"></textarea></div>' +
     '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
       '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--accent-dark);cursor:pointer"><input type="checkbox" class="chk" id="sdMarkShipped" checked> 複製後同步標記這 ' + items.length + ' 筆為「已發未到」（桔色）</label>' +
@@ -1550,6 +1550,10 @@ function openShipDialog(){
   }
   $('sdTransport').addEventListener('change', refreshPreview);
   $('sdDate').addEventListener('input', refreshPreview);
+  if ($('sdManageAddr')) $('sdManageAddr').addEventListener('click', function(){
+    closeModal();
+    switchTab('address');
+  });
   $('sdCredit').addEventListener('input', function(){ refreshPreview(); saveData(); });
   $('sdDeductKg').addEventListener('input', refreshPreview);
   $('sdRateOverride').addEventListener('input', refreshPreview);
@@ -2643,7 +2647,7 @@ function openAddressModal(editIdx){
   var isEd = (editIdx !== null && editIdx !== undefined && editIdx >= 0);
   var cur = isEd && DATA.addresses[editIdx] ? DATA.addresses[editIdx].text : '';
   openModal(isEd ? '編輯收貨地址' : '新增收貨地址',
-    '<div class="field"><label>收貨地址內容（僅存於您的本機瀏覽器）</label><textarea id="mAddrText" class="msg-box" style="min-height:110px" placeholder="請輸入地址、收件人、身分證、電話等資訊">' + esc(cur) + '</textarea></div>',
+    '<div class="field"><label>收貨地址內容（僅存於您的本機瀏覽器，可直接修改）</label><textarea id="mAddrText" class="msg-box" style="min-height:110px" placeholder="請輸入地址、收件人、身分證、電話等資訊">' + esc(cur) + '</textarea></div>',
     function(){
       var txt = ($('mAddrText').value || '').trim();
       if (!txt){ toast('請輸入收貨地址'); return; }
@@ -2659,6 +2663,9 @@ function openAddressModal(editIdx){
       renderAddresses();
       toast(isEd ? '已更新收貨地址' : '已新增收貨地址');
     });
+  $('modalSave').textContent = '儲存地址';
+  var ta = $('mAddrText');
+  if (ta){ setTimeout(function(){ ta.focus(); }, 30); }
 }
 
 function renderAddresses(){
@@ -2833,7 +2840,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.5').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.6').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
