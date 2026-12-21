@@ -314,7 +314,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.11</span>
+          <span class="ver-badge" id="verTop">v4.12</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -324,8 +324,6 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <button type="button" class="btn" id="btnSaveBackXlsx" style="display:none" title="將目前計算結果寫回原 Excel 檔（寫入前會再次確認）">存回原檔</button>
       <label class="btn btn-primary" id="lblImportXlsx" style="cursor:pointer">匯入 Excel (.xlsx)<input type="file" id="fileImportXlsx" accept=".xlsx,.xls" hidden></label>
       <button type="button" class="btn" id="btnExportXlsx" title="另存為純數值報表新檔，不會覆蓋您的原始公式 Excel">匯出最新 Excel</button>
-      <button type="button" class="btn btn-sync" id="btnCloudSync" title="一鍵與另一台電腦雲端同步（自動防舊蓋新）">☁ 一鍵同步</button>
-      <button type="button" class="btn btn-sm" id="btnCloudCfg" title="設定雲端同步金鑰或還原覆蓋前備份">同步設定</button>
       <button type="button" class="btn" id="btnExportJson">匯出 JSON</button>
       <label class="btn" style="cursor:pointer">匯入 JSON<input type="file" id="fileImportJson" accept=".json" hidden></label>
       <button type="button" class="btn" id="btnPrint">列印</button>
@@ -378,7 +376,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.11</span>｜支援雙桌機私密雲端一鍵同步（防舊蓋新）</div>
+    <div>阿里貿易 <span id="verFoot">v4.12</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
@@ -405,12 +403,8 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.11';
+var APP_VERSION = 'v4.12';
 var STORE_KEY = 'pppchin8-data-v1';
-var SYNC_CFG_KEY = 'pppchin8-sync-cfg-v1';
-var SYNC_BAK_KEY = 'pppchin8-sync-backup-v1';
-var SYNC_FILE_NAME = 'pppchin8-data.json';
-var DEFAULT_GIST_ID = '02d81ece4d3580183f25ecc7d1ccba73';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
 
@@ -3263,8 +3257,6 @@ function bindEvents(){
     e.target.value = '';
   });
   $('btnExportXlsx').addEventListener('click', exportExcel);
-  $('btnCloudSync').addEventListener('click', cloudSyncOneClick);
-  $('btnCloudCfg').addEventListener('click', function(){ openSyncCfgModal(''); });
   $('btnExportJson').addEventListener('click', exportJson);
   $('fileImportJson').addEventListener('change', function(e){
     if (e.target.files && e.target.files[0]) importJson(e.target.files[0]);
@@ -3295,7 +3287,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.11').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.12').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
