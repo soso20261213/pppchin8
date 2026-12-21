@@ -227,7 +227,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v1.2</span>
+          <span class="ver-badge" id="verTop">v1.3</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -288,7 +288,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v1.2</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v1.3</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -315,7 +315,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v1.2';
+var APP_VERSION = 'v1.3';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -344,8 +344,8 @@ function emptyData(){
     hasData: false,
     sourceName: '',
     updatedAt: '',
-    lastRate: 4.9,
-    lastShipRate: 45,
+    lastRate: 5.5,
+    lastShipRate: 9.5,
     haikuai: [],     // {id, rate, shipRate, cat, tracking, item, rmb, qty, weight, twdTotal, twdUnit, shipDate}
     addresses: [],   // {text}
     zhu2Save: [],    // {date, amount, cumTotal, note}
@@ -557,6 +557,9 @@ function parseWorkbook(wb, filename){
   for (var i = 1; i < hk.length; i++){
     var r = hk[i];
     if (!r) continue;
+    // Always capture the latest rate / shipRate even from pre-filled template rows
+    if (num(r[0]) > 0) next.lastRate = num(r[0]);
+    if (num(r[1]) > 0) next.lastShipRate = num(r[1]);
     var item = String(r[4] || '').trim();
     var tracking = String(r[3] || '').trim();
     if (!item && !tracking && !hasVal(r[5]) && !hasVal(r[7])) continue;
@@ -1089,7 +1092,7 @@ function getLastRates(){
       if (num(DATA.haikuai[j].shipRate) > 0){ ls = num(DATA.haikuai[j].shipRate); break; }
     }
   }
-  return { rate: lr > 0 ? lr : 4.9, shipRate: ls > 0 ? ls : 45 };
+  return { rate: lr > 0 ? lr : 5.5, shipRate: ls > 0 ? ls : 9.5 };
 }
 
 function openHaikuaiModal(rec){
