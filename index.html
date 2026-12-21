@@ -136,6 +136,26 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 .st-sel.st-pending{background:#f4f2ee;border-color:#ccc6bc;color:#4a433b}
 .note-chip{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:6px;background:#fff4d6;border:1px solid #e6c67c;color:#7a4e05;font-size:11px;font-weight:700;cursor:pointer;max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .note-chip:hover{background:#ffe9b0}
+.bill-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.bill-chip{border-radius:10px;padding:8px 10px;border:1px solid var(--border);text-align:center}
+.bill-chip .bc-l{font-size:11px;font-weight:700;opacity:.88}
+.bill-chip .bc-v{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}
+.bill-chip.bc-exp{background:#fdeae8;border-color:#e8aba4;color:#9e2418}
+.bill-chip.bc-inc{background:#e4f4eb;border-color:#9fd4b6;color:#1c6b47}
+.bill-chip.bc-net{background:#fff0d9;border-color:#e5b869;color:#8c4b05}
+.bill-chip.bc-credit{background:#e6f4f7;border-color:#93ccd8;color:#145b6b}
+.bill-list{display:flex;flex-direction:column;gap:5px;max-height:200px;overflow-y:auto;margin-bottom:10px;padding-right:2px}
+.bill-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:9px;background:#fff;border:1px solid var(--border);font-size:12.5px}
+.bill-row.br-exp{border-left:4px solid #c93b2b;background:#fff8f7}
+.bill-row.br-inc{border-left:4px solid #228658;background:#f4fbf7}
+.bill-tag{display:inline-block;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:800;margin-right:5px;vertical-align:middle}
+.bill-tag.bt-exp{background:#fad6d2;color:#9e2418}
+.bill-tag.bt-inc{background:#cdebd9;color:#1c6b47}
+.bill-amt{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bill-amt.ba-exp{color:#a82216}
+.bill-amt.ba-inc{color:#1c6b47}
+.amt-in{color:#1c6b47;font-weight:700}
+.amt-out{color:#a82216;font-weight:700}
 .batch-bar{background:#fdecd9;border:1.5px solid #e6b486;border-radius:12px;padding:8px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .batch-bar strong{color:var(--accent-dark)}
 .addr-opt{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;font-size:12.5px}
@@ -252,7 +272,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v3.1</span>
+          <span class="ver-badge" id="verTop">v3.2</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -314,7 +334,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v3.1</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v3.2</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -341,7 +361,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v3.1';
+var APP_VERSION = 'v3.2';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1892,7 +1912,7 @@ function renderZhu2Into(body, rerender){
         var tsv = [r.item, r.qty, r.income || '', r.expense || ''].join('\t');
         return '<tr class="' + (isSel ? 'row-selected' : 'z2-unselected') + '">' +
           '<td class="ctr no-print"><input type="checkbox" class="chk" data-z2-sel="' + obj.idx + '" ' + (isSel?'checked':'') + ' aria-label="勾選請款"></td>' +
-          '<td class="ctr mono" style="color:var(--muted)">#' + obj.seq + '</td><td style="white-space:nowrap">' + esc(r.shipDate || '—') + '</td><td>' + esc(r.item) + '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num">' + (r.income?fmtInt(r.income):'') + '</td><td class="num">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num">' + fmtInt(r.balance) + '</td>' +
+          '<td class="ctr mono" style="color:var(--muted)">#' + obj.seq + '</td><td style="white-space:nowrap">' + esc(r.shipDate || '—') + '</td><td>' + esc(r.item) + '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num amt-in">' + (r.income?fmtInt(r.income):'') + '</td><td class="num amt-out">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num">' + fmtInt(r.balance) + '</td>' +
           '<td class="ctr no-print" style="white-space:nowrap"><button type="button" class="btn btn-sm" data-z2-edit="' + obj.idx + '">改</button> <button type="button" class="btn btn-sm" data-lcopy="' + esc(tsv) + '">複製</button></td></tr>';
       }).join('') +
       '<tr class="z2-print-summary"><td colspan="4">勾選合計（' + selRows.length + ' 筆）</td><td class="num">' + fmtInt(selIn) + '</td><td class="num">' + fmtInt(selOut) + '</td><td class="num" colspan="2">應請款：' + fmtInt(selNet) + '</td></tr>' +
@@ -1921,27 +1941,54 @@ function renderZhu2Into(body, rerender){
     setTimeout(function(){ document.body.classList.remove('printing-z2-sel'); }, 600);
   });
   if ($('btnZ2CopyBill')) $('btnZ2CopyBill').addEventListener('click', function(){
-    var lines = ['【朱二請款明細】日期：' + todayISO().replace(/-/g,'/') + '（共 ' + selRows.length + ' 筆）', ''];
+    var isCredit = selNet < 0;
+    var netLabel = isCredit ? '尚餘預付款' : '應請款金額';
+    var netAbs = Math.abs(selNet);
+    var lines = ['📋【朱二請款明細】' + todayISO().replace(/-/g,'/') + '（共 ' + selRows.length + ' 筆）', ''];
+    var visualRowsHtml = '';
     selRows.forEach(function(obj, i){
       var r = obj.row;
+      var hasExp = num(r.expense) > 0;
+      var hasInc = num(r.income) > 0;
+      var isIncOnly = hasInc && !hasExp;
       var amtParts = [];
-      if (num(r.expense) > 0) amtParts.push('支出 ' + fmtInt(r.expense));
-      if (num(r.income) > 0) amtParts.push('入帳 ' + fmtInt(r.income));
+      if (hasExp) amtParts.push('🔴 支出 ' + fmtInt(r.expense));
+      if (hasInc) amtParts.push('🟢 入帳 ' + fmtInt(r.income));
       var dTxt = r.shipDate ? '[' + r.shipDate + '] ' : '';
       var qTxt = (r.qty !== '' && num(r.qty) > 0) ? ' ×' + fmtDec(r.qty, 0) : '';
       lines.push((i + 1) + '. ' + dTxt + r.item + qTxt + '｜' + (amtParts.join(' / ') || '0'));
+
+      visualRowsHtml +=
+        '<div class="bill-row ' + (isIncOnly ? 'br-inc' : 'br-exp') + '">' +
+          '<div style="min-width:0;flex:1">' +
+            '<span class="bill-tag ' + (isIncOnly ? 'bt-inc' : 'bt-exp') + '">' + (isIncOnly ? '入帳' : '支出') + '</span>' +
+            (r.shipDate ? '<span class="mono" style="color:var(--muted);margin-right:4px">[' + esc(r.shipDate) + ']</span>' : '') +
+            '<strong>' + esc(r.item) + '</strong>' +
+            (qTxt ? '<span style="color:var(--muted);font-size:11.5px">' + esc(qTxt) + '</span>' : '') +
+          '</div>' +
+          '<div class="bill-amt ' + (isIncOnly ? 'ba-inc' : 'ba-exp') + '">' + (hasExp ? '-' + fmtInt(r.expense) : '') + (hasExp && hasInc ? ' / ' : '') + (hasInc ? '+' + fmtInt(r.income) : '') + '</div>' +
+        '</div>';
     });
     lines.push('');
-    lines.push('支出合計：' + fmtInt(selOut) + ' 元');
-    if (selIn > 0) lines.push('入帳合計：' + fmtInt(selIn) + ' 元');
-    lines.push('應請款金額：' + fmtInt(selNet) + ' 元');
+    lines.push('━━━━━━━━━━━━');
+    lines.push('🔴 支出合計：' + fmtInt(selOut) + ' 元');
+    if (selIn > 0) lines.push('🟢 入帳合計：' + fmtInt(selIn) + ' 元');
+    lines.push((isCredit ? '🔵 尚餘預付款：' : '🟠 應請款金額：') + fmtInt(netAbs) + ' 元');
     var msg = lines.join('\n');
-    openModal('複製朱二請款訊息',
-      '<div class="field"><label>預覽內容（可直接修改後複製貼上）</label><textarea id="z2BillTxt" class="msg-box">' + esc(msg) + '</textarea></div>',
-      function(){
-        copyText($('z2BillTxt').value, '已複製朱二請款訊息！');
-        closeModal();
-      });
+
+    var bodyHtml =
+      '<div class="bill-chips">' +
+        '<div class="bill-chip bc-exp"><div class="bc-l">支出合計</div><div class="bc-v">' + fmtInt(selOut) + '</div></div>' +
+        '<div class="bill-chip bc-inc"><div class="bc-l">入帳合計</div><div class="bc-v">' + fmtInt(selIn) + '</div></div>' +
+        '<div class="bill-chip ' + (isCredit ? 'bc-credit' : 'bc-net') + '"><div class="bc-l">' + netLabel + '</div><div class="bc-v">' + fmtInt(netAbs) + '</div></div>' +
+      '</div>' +
+      '<div class="bill-list">' + visualRowsHtml + '</div>' +
+      '<div class="field"><label>純文字預覽（含色標，複製後貼到 LINE 也很清楚）</label><textarea id="z2BillTxt" class="msg-box" style="min-height:130px">' + esc(msg) + '</textarea></div>';
+
+    openModal('朱二請款確認（共 ' + selRows.length + ' 筆）', bodyHtml, function(){
+      copyText($('z2BillTxt').value, '已複製朱二請款訊息！');
+      closeModal();
+    });
     $('modalSave').textContent = '複製訊息';
   });
   function openZhu2Modal(editRec){
@@ -2419,7 +2466,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=3.1').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=3.2').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
