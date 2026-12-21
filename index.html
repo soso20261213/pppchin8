@@ -284,7 +284,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.1</span>
+          <span class="ver-badge" id="verTop">v4.2</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -346,7 +346,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.1</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v4.2</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -373,7 +373,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.1';
+var APP_VERSION = 'v4.2';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1240,7 +1240,10 @@ function buildForwarderMessage(items, transport, shipDate, addrText, freightInfo
   if (totW > 0) sumParts.push('總重：' + fmtDec(totW, 2) + 'kg');
   lines.push('合計：' + sumParts.join('  '));
   if (freightInfo && freightInfo.unitRate > 0){
-    lines.push('計費重：' + freightInfo.cw + 'kg（單價 ' + fmtDec(freightInfo.unitRate, 1) + '元/kg）  本次運費：' + fmtDec(freightInfo.freightRmb, 2) + '元');
+    var cwDetail = freightInfo.deductKg > 0
+      ? ('原' + freightInfo.baseCW + 'kg 減' + fmtDec(freightInfo.deductKg, 1) + 'kg，單價 ')
+      : '單價 ';
+    lines.push('計費重：' + freightInfo.cw + 'kg（' + cwDetail + fmtDec(freightInfo.unitRate, 1) + '元/kg）  本次運費：' + fmtDec(freightInfo.freightRmb, 2) + '元');
     if (freightInfo.needPay > 0){
       lines.push('所餘運資：' + fmtDec(freightInfo.credit, 2) + '元  不足需補：' + fmtDec(freightInfo.needPay, 2) + '元（不足會下單補）');
     } else {
@@ -1423,7 +1426,8 @@ function openShipDialog(){
       '</div>' +
       '<div class="field"><label>發貨日</label><input id="sdDate" value="' + esc(todayStr) + '"></div>' +
       '<div class="field"><label>所餘運資 (RMB，自動存檔)</label><input id="sdCredit" type="number" step="0.1" value="' + num(DATA.shipCredit) + '"></div>' +
-      '<div class="field"><label>手動單價覆寫 (選填，海運請填)</label><input id="sdRateOverride" type="number" step="0.5" placeholder="留空自動套用價目表"></div>' +
+      '<div class="field"><label>集運減重 (kg，如減2或3)</label><input id="sdDeductKg" type="number" min="0" step="0.5" value="0"></div>' +
+      '<div class="field full"><label>手動單價覆寫 (選填，海運請填)</label><input id="sdRateOverride" type="number" step="0.5" placeholder="留空自動套用價目表"></div>' +
     '</div>' +
     '<div class="calc-out" id="sdFreightOut" style="margin-bottom:10px"></div>' +
     '<div class="field" style="margin-bottom:10px"><label>選擇收貨地址（共 ' + addrs.length + ' 筆，來自匯入的「地址」分頁）</label>' + addrHtml + '</div>' +
@@ -1507,7 +1511,9 @@ function openShipDialog(){
     ui.hkTransport = $('sdTransport').value;
     var credit = round2($('sdCredit').value);
     DATA.shipCredit = credit;
-    var cw = calcChargeWeight(sumWeight);
+    var baseCW = calcChargeWeight(sumWeight);
+    var deductKg = Math.max(0, num($('sdDeductKg').value));
+    var cw = Math.max(0, round2(baseCW - deductKg));
     var fr = getFreightRate(ui.hkTransport, cw);
     var ov = $('sdRateOverride').value;
     var unitRate = (ov !== '' && num(ov) > 0) ? num(ov) : fr.rate;
@@ -1515,19 +1521,23 @@ function openShipDialog(){
     var needPay = round2(freightRmb - credit);
     var warnLow = (cw > 0 && cw < 11 && (ui.hkTransport === '海快' || ui.hkTransport === '空運'))
       ? ' <span style="color:#a82216;font-size:11px">（未滿11kg單價較高）</span>' : '';
+    var cwLabel = deductKg > 0
+      ? (fmtDec(sumWeight, 2) + ' → ' + cw + ' kg<span style="font-size:11px;color:var(--muted)"> (減' + fmtDec(deductKg, 1) + ')</span>')
+      : (fmtDec(sumWeight, 2) + ' → ' + cw + ' kg');
     var outHtml =
-      '<div><div class="co-label">實重 → 計費重' + warnLow + '</div><div class="co-val" style="font-size:15.5px">' + fmtDec(sumWeight, 2) + ' → ' + cw + ' kg</div></div>' +
+      '<div><div class="co-label">實重 → 計費重' + warnLow + '</div><div class="co-val" style="font-size:15.5px">' + cwLabel + '</div></div>' +
       '<div><div class="co-label">運費 (' + fmtDec(unitRate, 1) + ' 元/kg)</div><div class="co-val" style="font-size:15.5px">' + fmtDec(freightRmb, 2) + ' 元</div></div>' +
       '<div><div class="co-label">所餘運資 (RMB)</div><div class="co-val" style="font-size:15.5px">' + fmtDec(credit, 2) + ' 元</div></div>' +
       '<div><div class="co-label">' + (needPay > 0 ? '還需補繳 (RMB)' : '免補・剩餘運資') + '</div><div class="co-val" style="font-size:16px;color:' + (needPay > 0 ? '#b02a1d' : '#146c43') + '">' + fmtDec(Math.abs(needPay), 2) + ' 元</div></div>';
     $('sdFreightOut').innerHTML = outHtml;
     $('sdMsg').value = buildForwarderMessage(items, ui.hkTransport, ($('sdDate').value||'').trim(), getSelectedAddrText(), {
-      cw: cw, unitRate: unitRate, freightRmb: freightRmb, credit: credit, needPay: needPay
+      baseCW: baseCW, deductKg: deductKg, cw: cw, unitRate: unitRate, freightRmb: freightRmb, credit: credit, needPay: needPay
     });
   }
   $('sdTransport').addEventListener('change', refreshPreview);
   $('sdDate').addEventListener('input', refreshPreview);
   $('sdCredit').addEventListener('input', function(){ refreshPreview(); saveData(); });
+  $('sdDeductKg').addEventListener('input', refreshPreview);
   $('sdRateOverride').addEventListener('input', refreshPreview);
   document.querySelectorAll('input[name="sdAddr"]').forEach(function(rb){ rb.addEventListener('change', refreshPreview); });
   if ($('sdAddrManual')) $('sdAddrManual').addEventListener('input', refreshPreview);
@@ -2787,7 +2797,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.1').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.2').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
