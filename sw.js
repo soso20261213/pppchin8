@@ -1,4 +1,4 @@
-const CACHE = 'pppchin8-ali-v2.9';
+const CACHE = 'pppchin8-ali-v3.0';
 const ASSETS = [
   './',
   './index.html',
@@ -29,7 +29,6 @@ self.addEventListener('fetch', (e) => {
   const isHtml = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
 
   if (isHtml) {
-    // Network-first for HTML so F5 always loads the newest deployed version
     e.respondWith(
       fetch(req, { cache: 'no-store' })
         .then((res) => {
@@ -42,7 +41,6 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Cache-first for static vendor/icon assets
   e.respondWith(
     caches.match(req).then((hit) => hit || fetch(req).then((res) => {
       const copy = res.clone();

@@ -220,7 +220,11 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   table{display:table!important;font-size:10px;line-height:1.3}
   thead{display:table-header-group}
   tr{break-inside:avoid;page-break-inside:avoid}
+  body.printing-z2-sel tr.z2-unselected{display:none!important}
+  body.printing-z2-sel .z2-print-title{display:block!important;margin-bottom:8px;font-size:15px;font-weight:800}
+  body.printing-z2-sel .z2-print-summary{display:table-row!important;background:#f4f2ee!important;font-weight:800}
 }
+.z2-print-title,.z2-print-summary{display:none}
 </style>
 <script src="vendor/xlsx.full.min.js"></script>
 </head>
@@ -246,13 +250,14 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v2.9</span>
+          <span class="ver-badge" id="verTop">v3.0</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
     </div>
     <div class="toolbar no-print">
-      <button type="button" class="btn btn-primary" id="btnOpenReadonly" style="display:none">開啟本機 Excel（唯讀）</button>
+      <button type="button" class="btn btn-primary" id="btnOpenReadonly" style="display:none">開啟本機 Excel</button>
+      <button type="button" class="btn" id="btnSaveBackXlsx" style="display:none" title="將目前計算結果寫回原 Excel 檔（寫入前會再次確認）">存回原檔</button>
       <label class="btn btn-primary" id="lblImportXlsx" style="cursor:pointer">匯入 Excel (.xlsx)<input type="file" id="fileImportXlsx" accept=".xlsx,.xls" hidden></label>
       <button type="button" class="btn" id="btnExportXlsx" title="另存為純數值報表新檔，不會覆蓋您的原始公式 Excel">匯出最新 Excel</button>
       <button type="button" class="btn" id="btnExportJson">匯出 JSON</button>
@@ -307,7 +312,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v2.9</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v3.0</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -334,7 +339,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v2.9';
+var APP_VERSION = 'v3.0';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -355,11 +360,13 @@ var ui = {
   anSort: 'total',
   ledgerSub: '朱二存',
   ledgerQuery: '',
+  z2Selected: {},
   otherSub: '批貨',
   addrQuery: '',
   lastCopyTsv: ''
 };
 var modalSaveFn = null;
+var activeFileHandle = null;
 
 function emptyData(){
   return {
@@ -678,8 +685,8 @@ function parseWorkbook(wb, filename, statusMap){
       twdTotal: hasVal(r[8]) ? round2(r[8]) : round2(((num(r[1]) * num(r[7])) + num(r[5])) * num(r[0])),
       twdUnit: hasVal(r[9]) ? round2(r[9]) : (num(r[6]) > 0 ? round2((hasVal(r[8]) ? num(r[8]) : ((num(r[1]) * num(r[7])) + num(r[5])) * num(r[0])) / num(r[6])) : 0),
       shipDate: formatExcelDate(r[15]),
-      shipStatus: (statusMap && statusMap[i + 1]) ? statusMap[i + 1] : (formatExcelDate(r[15]) ? 'received' : 'pending'),
-      shipped: ((statusMap && statusMap[i + 1]) === 'received' || (statusMap && statusMap[i + 1]) === 'transit' || !!formatExcelDate(r[15]))
+      shipStatus: (statusMap && statusMap[i + 1]) ? statusMap[i + 1] : (String(r[16] || '').trim() === '已到台' ? 'received' : (String(r[16] || '').trim() === '已發未到' ? 'transit' : (formatExcelDate(r[15]) ? 'received' : 'pending'))),
+      shipped: ((statusMap && statusMap[i + 1]) === 'received' || (statusMap && statusMap[i + 1]) === 'transit' || String(r[16] || '').trim() === '已到台' || String(r[16] || '').trim() === '已發未到' || !!formatExcelDate(r[15]))
     };
     if (rec.shipStatus === 'received') cntReceived++;
     else if (rec.shipStatus === 'transit') cntTransit++;
@@ -814,15 +821,16 @@ function handleFile(file){
   reader.readAsArrayBuffer(file);
 }
 
-/* ---------- Export Excel (Always New File) ---------- */
-function exportExcel(){
-  if (!DATA.hasData){ toast('目前沒有資料可匯出'); return; }
+/* ---------- Build & Export Excel ---------- */
+function buildWorkbook(){
   var wb = XLSX.utils.book_new();
 
-  // 海快
-  var hkAoA = [['匯率','運台','分類','運單號','商品','商品總價(RMB)','數量','總重(kg)','台幣總價含運','單件台幣價格','','','','','','發貨日']];
+  // 海快 (Q欄保留狀態文字，存回再匯入也不會遺失已到台／已發未到)
+  var hkAoA = [['匯率','運台','分類','運單號','商品','商品總價(RMB)','數量','總重(kg)','台幣總價含運','單件台幣價格','','','','','','發貨日','狀態']];
   DATA.haikuai.forEach(function(r){
-    hkAoA.push([r.rate, r.shipRate, r.cat, r.tracking, r.item, r.rmb, r.qty, r.weight, r.twdTotal, r.twdUnit, '','','','','', r.shipDate]);
+    var st = getShipStatus(r);
+    var stLabel = st === 'received' ? '已到台' : (st === 'transit' ? '已發未到' : '未發');
+    hkAoA.push([r.rate, r.shipRate, r.cat, r.tracking, r.item, r.rmb, r.qty, r.weight, r.twdTotal, r.twdUnit, '','','','','', r.shipDate || '', stLabel]);
   });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(hkAoA), '海快');
 
@@ -873,9 +881,35 @@ function exportExcel(){
   DATA.momLeft.forEach(function(r){ mAoA.push([r.date, r.item, r.income, r.expense, r.balance]); });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(mAoA), '媽帳');
 
+  return wb;
+}
+
+function exportExcel(){
+  if (!DATA.hasData){ toast('目前沒有資料可匯出'); return; }
+  var wb = buildWorkbook();
   var fname = '阿里貿易_匯出_' + todayISO().replace(/-/g,'') + '.xlsx';
   XLSX.writeFile(wb, fname);
-  toast('已另存純數值報表新檔（' + fname + '），不會覆蓋原公式 Excel');
+  toast('已另存 Excel 新檔：' + fname + '（含「狀態」與朱二「發貨日」）');
+}
+
+async function saveBackExcel(){
+  if (!DATA.hasData){ toast('目前沒有資料可存回'); return; }
+  if (!activeFileHandle){
+    toast('請先用「開啟本機 Excel」選取要綁定的檔案');
+    return;
+  }
+  var ok = confirm('確定要以本程式計算的結果整體存回「' + (activeFileHandle.name || '原檔') + '」？\n\n（注意：存回後原檔公式與字體顏色會轉成數值，已到台／已發未到狀態會自動保留在海快 Q 欄「狀態」。建議平時仍保留一份原始備份。）');
+  if (!ok) return;
+  try {
+    var wb = buildWorkbook();
+    var out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    var writable = await activeFileHandle.createWritable();
+    await writable.write(new Uint8Array(out));
+    await writable.close();
+    toast('已整體存回原 Excel：' + (activeFileHandle.name || ''));
+  } catch(err){
+    toast('存回失敗：' + (err.message || '請重新開啟檔案或改用「匯出最新 Excel」'));
+  }
 }
 
 function exportJson(){
@@ -1754,25 +1788,103 @@ function renderZhu2Into(body, rerender){
   rows.sort(function(a, b){ return b.seq - a.seq; });
   var totIn = 0, totOut = 0;
   rows.forEach(function(obj){ totIn += num(obj.row.income); totOut += num(obj.row.expense); });
+
+  var selRows = [];
+  var selIn = 0, selOut = 0;
+  DATA.zhu2.forEach(function(r, idx){
+    if (ui.z2Selected[idx]){
+      selRows.push({ row: r, idx: idx, seq: hasVal(r.seq) ? num(r.seq) : (idx + 1) });
+      selIn += num(r.income);
+      selOut += num(r.expense);
+    }
+  });
+  selRows.sort(function(a, b){ return a.seq - b.seq; });
+  var selNet = selOut - selIn;
+
   body.innerHTML =
-    '<div class="kpis">' +
+    '<div class="z2-print-title">朱二請款明細（勾選 ' + selRows.length + ' 筆｜列印日期：' + todayISO().replace(/-/g,'/') + '）</div>' +
+    '<div class="kpis no-print">' +
       '<div class="kpi"><div class="kpi-label">海快 分類=2 台幣合計</div><div class="kpi-val">' + fmtInt(hk2Twd) + '</div><div class="kpi-note">共 ' + hk2Count + ' 筆</div></div>' +
       '<div class="kpi"><div class="kpi-label">朱二 支出合計 (D欄)</div><div class="kpi-val">' + fmtInt(allOut) + '</div><div class="kpi-note">共 ' + DATA.zhu2.length + ' 筆紀錄</div></div>' +
       '<div class="kpi"><div class="kpi-label">差額（朱二支出 − 海快2）</div><div class="kpi-val ' + (Math.abs(diff) < 1 ? 'pos' : 'neg') + '">' + (diff > 0 ? '+' : '') + fmtInt(diff) + '</div><div class="kpi-note">' + (Math.abs(diff) < 1 ? '兩套帳完全相符' : '含合併／其他支出或尚未對應項') + '</div></div>' +
       '<div class="kpi"><div class="kpi-label">朱二 淨額（入帳 − 支出）</div><div class="kpi-val ' + ((allIn - allOut) >= 0 ? 'pos' : 'neg') + '">' + fmtInt(allIn - allOut) + '</div><div class="kpi-note">入帳：' + fmtInt(allIn) + '</div></div>' +
     '</div>' +
+    (selRows.length > 0 ?
+      '<div class="batch-bar no-print">' +
+        '<div>已勾選請款 <strong>' + selRows.length + '</strong> 筆｜支出：<strong>' + fmtInt(selOut) + '</strong>｜入帳：<strong>' + fmtInt(selIn) + '</strong>｜應請款淨額：<strong>' + fmtInt(selNet) + '</strong></div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btnZ2CopyBill">複製請款訊息</button>' +
+          '<button type="button" class="btn btn-sm" id="btnZ2PrintSel">列印勾選</button>' +
+          '<button type="button" class="btn btn-sm" id="btnZ2ClearSel">取消勾選</button>' +
+        '</div>' +
+      '</div>' : '') +
     '<div class="card">' +
       '<div class="card-head"><div><h3 class="card-title">朱二帳本（' + rows.length + ' 筆）</h3><div class="card-sub">最新（原表最下方）排最上面｜篩選入帳：' + fmtInt(totIn) + '｜篩選支出：' + fmtInt(totOut) + '</div></div>' +
-      '<button type="button" class="btn btn-primary btn-sm no-print" id="btnAddZ2">+ 新增紀錄</button></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
+        '<button type="button" class="btn btn-sm" id="btnZ2SelFiltered">全選篩選</button>' +
+        '<button type="button" class="btn btn-sm" id="btnZ2PrintAll">列印全部</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" id="btnAddZ2">+ 新增紀錄</button>' +
+      '</div></div>' +
       '<div class="filters no-print"><input type="search" class="search" id="lSearch" placeholder="搜尋明細、發貨日或序號..." value="' + esc(ui.ledgerQuery) + '"></div>' +
-      '<div class="tbl-wrap"><table><thead><tr><th class="ctr">序號</th><th>發貨日</th><th>明細</th><th class="num">數量</th><th class="num">入帳</th><th class="num">台幣支出</th><th class="num">單價</th><th class="num">餘額</th><th class="ctr no-print">操作</th></tr></thead><tbody>' +
+      '<div class="tbl-wrap"><table><thead><tr><th class="ctr no-print">請款</th><th class="ctr">序號</th><th>發貨日</th><th>明細</th><th class="num">數量</th><th class="num">入帳</th><th class="num">台幣支出</th><th class="num">單價</th><th class="num">餘額</th><th class="ctr no-print">操作</th></tr></thead><tbody>' +
       rows.map(function(obj){
         var r = obj.row;
+        var isSel = !!ui.z2Selected[obj.idx];
         var tsv = [r.item, r.qty, r.income || '', r.expense || ''].join('\t');
-        return '<tr><td class="ctr mono" style="color:var(--muted)">#' + obj.seq + '</td><td style="white-space:nowrap">' + esc(r.shipDate || '—') + '</td><td>' + esc(r.item) + '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num">' + (r.income?fmtInt(r.income):'') + '</td><td class="num">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num">' + fmtInt(r.balance) + '</td>' +
+        return '<tr class="' + (isSel ? 'row-selected' : 'z2-unselected') + '">' +
+          '<td class="ctr no-print"><input type="checkbox" class="chk" data-z2-sel="' + obj.idx + '" ' + (isSel?'checked':'') + ' aria-label="勾選請款"></td>' +
+          '<td class="ctr mono" style="color:var(--muted)">#' + obj.seq + '</td><td style="white-space:nowrap">' + esc(r.shipDate || '—') + '</td><td>' + esc(r.item) + '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num">' + (r.income?fmtInt(r.income):'') + '</td><td class="num">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num">' + fmtInt(r.balance) + '</td>' +
           '<td class="ctr no-print" style="white-space:nowrap"><button type="button" class="btn btn-sm" data-z2-edit="' + obj.idx + '">改</button> <button type="button" class="btn btn-sm" data-lcopy="' + esc(tsv) + '">複製</button></td></tr>';
       }).join('') +
+      '<tr class="z2-print-summary"><td colspan="4">勾選合計（' + selRows.length + ' 筆）</td><td class="num">' + fmtInt(selIn) + '</td><td class="num">' + fmtInt(selOut) + '</td><td class="num" colspan="2">應請款：' + fmtInt(selNet) + '</td></tr>' +
       '</tbody></table></div></div>';
+
+  body.querySelectorAll('[data-z2-sel]').forEach(function(cb){
+    cb.addEventListener('change', function(){
+      var idx = parseInt(cb.getAttribute('data-z2-sel'), 10);
+      if (cb.checked) ui.z2Selected[idx] = true;
+      else delete ui.z2Selected[idx];
+      rerender();
+    });
+  });
+  if ($('btnZ2ClearSel')) $('btnZ2ClearSel').addEventListener('click', function(){ ui.z2Selected = {}; rerender(); });
+  if ($('btnZ2SelFiltered')) $('btnZ2SelFiltered').addEventListener('click', function(){
+    rows.forEach(function(obj){ ui.z2Selected[obj.idx] = true; });
+    rerender();
+  });
+  if ($('btnZ2PrintAll')) $('btnZ2PrintAll').addEventListener('click', function(){
+    document.body.classList.remove('printing-z2-sel');
+    window.print();
+  });
+  if ($('btnZ2PrintSel')) $('btnZ2PrintSel').addEventListener('click', function(){
+    document.body.classList.add('printing-z2-sel');
+    window.print();
+    setTimeout(function(){ document.body.classList.remove('printing-z2-sel'); }, 600);
+  });
+  if ($('btnZ2CopyBill')) $('btnZ2CopyBill').addEventListener('click', function(){
+    var lines = ['【朱二請款明細】日期：' + todayISO().replace(/-/g,'/') + '（共 ' + selRows.length + ' 筆）', ''];
+    selRows.forEach(function(obj, i){
+      var r = obj.row;
+      var amtParts = [];
+      if (num(r.expense) > 0) amtParts.push('支出 ' + fmtInt(r.expense));
+      if (num(r.income) > 0) amtParts.push('入帳 ' + fmtInt(r.income));
+      var dTxt = r.shipDate ? '[' + r.shipDate + '] ' : '';
+      var qTxt = (r.qty !== '' && num(r.qty) > 0) ? ' ×' + fmtDec(r.qty, 0) : '';
+      lines.push((i + 1) + '. ' + dTxt + r.item + qTxt + '｜' + (amtParts.join(' / ') || '0'));
+    });
+    lines.push('');
+    lines.push('支出合計：' + fmtInt(selOut) + ' 元');
+    if (selIn > 0) lines.push('入帳合計：' + fmtInt(selIn) + ' 元');
+    lines.push('應請款金額：' + fmtInt(selNet) + ' 元');
+    var msg = lines.join('\n');
+    openModal('複製朱二請款訊息',
+      '<div class="field"><label>預覽內容（可直接修改後複製貼上）</label><textarea id="z2BillTxt" class="msg-box">' + esc(msg) + '</textarea></div>',
+      function(){
+        copyText($('z2BillTxt').value, '已複製朱二請款訊息！');
+        closeModal();
+      });
+    $('modalSave').textContent = '複製訊息';
+  });
   function openZhu2Modal(editRec){
     var isEd = !!editRec;
     var cur = editRec || { item:'', qty:'', income:'', expense:'', shipDate: todayISO().replace(/-/g,'/') };
@@ -2204,10 +2316,13 @@ function bindEvents(){
           types: [{ description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'], 'application/vnd.ms-excel': ['.xls'] } }]
         });
         if (!handles || !handles[0]) return;
-        var file = await handles[0].getFile();
+        activeFileHandle = handles[0];
+        $('btnSaveBackXlsx').style.display = '';
+        var file = await activeFileHandle.getFile();
         handleFile(file);
       } catch(e){}
     });
+    $('btnSaveBackXlsx').addEventListener('click', saveBackExcel);
   }
 
   $('fileImportXlsx').addEventListener('change', function(e){
@@ -2245,7 +2360,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=2.9').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=3.0').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
