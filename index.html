@@ -272,7 +272,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v3.4</span>
+          <span class="ver-badge" id="verTop">v3.5</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -334,7 +334,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v3.4</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v3.5</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -361,7 +361,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v3.4';
+var APP_VERSION = 'v3.5';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1985,14 +1985,10 @@ function renderZhu2Into(body, rerender){
       '<div style="margin-bottom:8px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#fff;text-align:center">' +
         '<img id="billImgPreview" alt="請款明細圖片預覽" style="display:block;width:100%;height:auto">' +
       '</div>' +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
         '<button type="button" class="btn btn-sm" id="btnBillDlImg">下載圖片 (.png)</button>' +
         '<button type="button" class="btn btn-sm" id="btnBillPrintFromModal">列印勾選</button>' +
-        '<button type="button" class="btn btn-sm" id="btnBillCopyText">複製文字備用</button>' +
-      '</div>' +
-      '<details style="font-size:12px;color:var(--muted)"><summary style="cursor:pointer;margin-bottom:4px">檢視／修改純文字備用</summary>' +
-        '<textarea id="z2BillTxt" class="msg-box" style="min-height:100px">' + esc(msg) + '</textarea>' +
-      '</details>';
+      '</div>';
 
     openModal('朱二請款圖檔（共 ' + selRows.length + ' 筆）', bodyHtml, function(){
       doCopyBillImg();
@@ -2148,9 +2144,6 @@ function renderZhu2Into(body, rerender){
 
     $('btnBillDlImg').addEventListener('click', function(){
       billCanvas.toBlob(function(blob){ if (blob) downloadBillBlob(blob); }, 'image/png');
-    });
-    $('btnBillCopyText').addEventListener('click', function(){
-      copyText($('z2BillTxt').value, '已複製純文字備用！');
     });
 
     $('btnBillPrintFromModal').addEventListener('click', function(){
@@ -2635,7 +2628,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=3.4').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=3.5').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
