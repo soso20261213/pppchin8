@@ -238,7 +238,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v1.9</span>
+          <span class="ver-badge" id="verTop">v2.0</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -299,7 +299,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v1.9</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v2.0</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -326,7 +326,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v1.9';
+var APP_VERSION = 'v2.0';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -562,10 +562,79 @@ function trimEmptyRows(rows){
   }
   return out;
 }
-function parseWorkbook(wb, filename){
+function detectRedHaikuaiRows(uint8){
+  var redMap = {};
+  try {
+    if (!XLSX || !XLSX.CFB || !uint8) return redMap;
+    var zip = XLSX.CFB.read(uint8, { type: 'array' });
+    var dec = new TextDecoder('utf-8');
+    function readText(path){
+      var e = XLSX.CFB.find(zip, path);
+      if (!e || !e.content) return '';
+      return dec.decode(new Uint8Array(e.content));
+    }
+    var wbXml = readText('/xl/workbook.xml');
+    var relsXml = readText('/xl/_rels/workbook.xml.rels');
+    var stylesXml = readText('/xl/styles.xml');
+    if (!wbXml || !relsXml || !stylesXml) return redMap;
+
+    var mSheet = wbXml.match(/<sheet[^>]*name="海快"[^>]*r:id="([^"]+)"/);
+    if (!mSheet) return redMap;
+    var rId = mSheet[1];
+    var mRel = relsXml.match(new RegExp('<Relationship[^>]*Id="' + rId + '"[^>]*Target="([^"]+)"'));
+    if (!mRel) return redMap;
+    var sheetPath = '/xl/' + mRel[1].replace(/^\/?xl\//, '').replace(/^\//, '');
+
+    var fbMatch = stylesXml.match(/<fonts[^>]*>([\s\S]*?)<\/fonts>/);
+    var fontsBlock = fbMatch ? fbMatch[1] : '';
+    var fontMatches = fontsBlock.match(/<font[\s>][\s\S]*?<\/font>/g) || [];
+    var isRedFont = fontMatches.map(function(fx){
+      var cm = fx.match(/<color\s+[^>]*>/);
+      if (!cm) return false;
+      var tag = cm[0];
+      var rgbm = tag.match(/rgb="([0-9A-Fa-f]{6,8})"/);
+      if (rgbm){
+        var hex = rgbm[1].length === 8 ? rgbm[1].slice(2) : rgbm[1];
+        var r = parseInt(hex.slice(0,2), 16);
+        var g = parseInt(hex.slice(2,4), 16);
+        var b = parseInt(hex.slice(4,6), 16);
+        return r >= 150 && g <= 100 && b <= 100 && (r - Math.max(g, b)) >= 60;
+      }
+      var idxm = tag.match(/indexed="(\d+)"/);
+      if (idxm) return idxm[1] === '2' || idxm[1] === '10';
+      return false;
+    });
+
+    var xbMatch = stylesXml.match(/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/);
+    var xfsBlock = xbMatch ? xbMatch[1] : '';
+    var xfMatches = xfsBlock.match(/<xf\s[^>]*>/g) || [];
+    var xfs = xfMatches.map(function(tag){
+      var fm = tag.match(/fontId="(\d+)"/);
+      return fm ? parseInt(fm[1], 10) : 0;
+    });
+
+    var sheetXml = readText(sheetPath);
+    if (!sheetXml) return redMap;
+    var re = /<c\s+r="E(\d+)"([^>]*)>/g;
+    var m;
+    while ((m = re.exec(sheetXml)) !== null){
+      var rowNum = parseInt(m[1], 10);
+      if (rowNum <= 1) continue;
+      var sm = m[2].match(/\bs="(\d+)"/);
+      if (!sm) continue;
+      var sIdx = parseInt(sm[1], 10);
+      var fId = (sIdx >= 0 && sIdx < xfs.length) ? xfs[sIdx] : -1;
+      if (fId >= 0 && isRedFont[fId]) redMap[rowNum] = true;
+    }
+  } catch(err){}
+  return redMap;
+}
+
+function parseWorkbook(wb, filename, redRowMap){
   var next = emptyData();
   next.sourceName = filename || '已匯入 Excel';
   next.updatedAt = nowStamp();
+  var redShippedCount = 0;
 
   // 1. 海快
   var hk = sheetRows(wb, '海快');
@@ -592,8 +661,9 @@ function parseWorkbook(wb, filename){
       twdTotal: hasVal(r[8]) ? round2(r[8]) : round2(((num(r[1]) * num(r[7])) + num(r[5])) * num(r[0])),
       twdUnit: hasVal(r[9]) ? round2(r[9]) : (num(r[6]) > 0 ? round2((hasVal(r[8]) ? num(r[8]) : ((num(r[1]) * num(r[7])) + num(r[5])) * num(r[0])) / num(r[6])) : 0),
       shipDate: formatExcelDate(r[15]),
-      shipped: !!formatExcelDate(r[15])
+      shipped: !!formatExcelDate(r[15]) || !!(redRowMap && redRowMap[i + 1])
     };
+    if (rec.shipped) redShippedCount++;
     next.haikuai.push(rec);
     if (rec.rate > 0) next.lastRate = rec.rate;
     if (rec.shipRate > 0) next.lastShipRate = rec.shipRate;
@@ -701,7 +771,7 @@ function parseWorkbook(wb, filename){
   saveData();
   ui.hkPage = 1;
   renderAll();
-  toast('已唯讀匯入：' + filename + '（海快 ' + DATA.haikuai.length + ' 筆）');
+  toast('已唯讀匯入：' + filename + '（海快 ' + DATA.haikuai.length + ' 筆，已發貨 ' + redShippedCount + ' 筆）');
 }
 
 function handleFile(file){
@@ -713,8 +783,10 @@ function handleFile(file){
   var reader = new FileReader();
   reader.onload = function(e){
     try {
-      var wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-      parseWorkbook(wb, file.name);
+      var u8 = new Uint8Array(e.target.result);
+      var wb = XLSX.read(u8, { type: 'array' });
+      var redMap = detectRedHaikuaiRows(u8);
+      parseWorkbook(wb, file.name, redMap);
     } catch(err){
       toast('匯入失敗：' + (err.message || err));
     }
