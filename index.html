@@ -314,7 +314,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.13</span>
+          <span class="ver-badge" id="verTop">v4.14</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -376,7 +376,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.13</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
+    <div>阿里貿易 <span id="verFoot">v4.14</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
@@ -403,7 +403,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.13';
+var APP_VERSION = 'v4.14';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1088,12 +1088,198 @@ function buildWorkbook(){
   return wb;
 }
 
+function polishSheet(ws, colWidths, numFmtMap, headerRowIdx, textCols){
+  if (!ws || !ws['!ref']) return ws;
+  var range = XLSX.utils.decode_range(ws['!ref']);
+  var hRow = typeof headerRowIdx === 'number' ? headerRowIdx : 0;
+  // Column widths
+  if (Array.isArray(colWidths)){
+    ws['!cols'] = colWidths.map(function(w){ return { wch: w }; });
+  }
+  // Row heights: breathable header & crisp data rows
+  var rowsMeta = [];
+  for (var R = 0; R <= range.e.r; R++){
+    rowsMeta[R] = { hpt: R === hRow ? 24 : 19 };
+  }
+  ws['!rows'] = rowsMeta;
+  // AutoFilter on header row through last data row
+  if (range.e.r > hRow){
+    ws['!autofilter'] = {
+      ref: XLSX.utils.encode_range({ s: { r: hRow, c: 0 }, e: { r: range.e.r, c: range.e.c } })
+    };
+  }
+  // Number & text formats
+  for (var r = hRow + 1; r <= range.e.r; r++){
+    if (textCols){
+      textCols.forEach(function(cIdx){
+        var addr = XLSX.utils.encode_cell({ r: r, c: cIdx });
+        var cell = ws[addr];
+        if (cell && cell.v !== '' && cell.v != null){
+          cell.t = 's';
+          cell.v = String(cell.v);
+          cell.z = '@';
+        }
+      });
+    }
+    if (numFmtMap){
+      Object.keys(numFmtMap).forEach(function(k){
+        var cIdx = Number(k);
+        var addr = XLSX.utils.encode_cell({ r: r, c: cIdx });
+        var cell = ws[addr];
+        if (cell && cell.v !== '' && cell.v != null && typeof cell.v === 'number'){
+          cell.z = numFmtMap[k];
+        }
+      });
+    }
+  }
+  return ws;
+}
+
+function buildPrettyWorkbook(){
+  var wb = XLSX.utils.book_new();
+
+  // 1. 海快明細（依照 APP 排序：最新序號在最上，無空白間隔欄，運單號固定文字防科學記號）
+  var hkList = DATA.haikuai.map(function(r, i){
+    return { row: r, seq: hasVal(r.seq) ? num(r.seq) : (i + 1) };
+  });
+  hkList.sort(function(a, b){ return b.seq - a.seq; });
+
+  var sumQty = 0, sumW = 0, sumRmb = 0, sumTwd = 0;
+  var hkAoA = [['序號','狀態','發貨日','商品','分類','匯率','運台','數量','重(kg)','RMB總價','台幣含運','單件台幣','運單號','尺寸備註']];
+  hkList.forEach(function(obj){
+    var r = obj.row;
+    var st = getShipStatus(r);
+    var stLabel = st === 'received' ? '已到台' : (st === 'transit' ? '已發未到' : '未發');
+    sumQty += num(r.qty);
+    sumW += num(r.weight);
+    sumRmb += num(r.rmb);
+    sumTwd += num(r.twdTotal);
+    hkAoA.push([
+      fmtSeq(obj.seq, r.shipDate),
+      stLabel,
+      r.shipDate || '',
+      r.item || '',
+      r.cat || '',
+      num(r.rate) > 0 ? num(r.rate) : '',
+      num(r.shipRate) > 0 ? num(r.shipRate) : '',
+      num(r.qty),
+      round2(r.weight),
+      round2(r.rmb),
+      Math.round(num(r.twdTotal)),
+      round2(r.twdUnit),
+      String(r.tracking || ''),
+      r.note || ''
+    ]);
+  });
+  hkAoA.push(['合計', '', '', '共 ' + hkList.length + ' 筆', '', '', '', Math.round(sumQty), round2(sumW), round2(sumRmb), Math.round(sumTwd), '', '', '']);
+  var wsHk = XLSX.utils.aoa_to_sheet(hkAoA);
+  polishSheet(
+    wsHk,
+    [11, 10, 12, 34, 8, 8, 8, 9, 10, 12, 13, 11, 20, 30],
+    { 5: '#,##0.00', 6: '#,##0.0', 7: '#,##0', 8: '#,##0.00', 9: '#,##0.00', 10: '#,##0', 11: '#,##0.0' },
+    0,
+    [0, 12]
+  );
+  XLSX.utils.book_append_sheet(wb, wsHk, '海快明細');
+
+  // 2. 朱二（先由舊到新計算正確累計餘額，再依 APP 排序反轉為最新在最上）
+  var z2List = DATA.zhu2.map(function(r, i){
+    return { row: r, seq: hasVal(r.seq) ? num(r.seq) : (i + 1) };
+  });
+  z2List.sort(function(a, b){ return a.seq - b.seq; });
+  var bal = 0;
+  z2List.forEach(function(obj){
+    bal += num(obj.row.income) - num(obj.row.expense);
+    obj.runBal = round2(bal);
+  });
+  z2List.sort(function(a, b){ return b.seq - a.seq; });
+
+  var z2AoA = [['序號','發貨日','明細','數量','入帳','台幣支出','單價','餘額','尺寸備註']];
+  z2List.forEach(function(obj){
+    var r = obj.row;
+    z2AoA.push([
+      fmtSeq(obj.seq, r.shipDate),
+      r.shipDate || '',
+      r.item || '',
+      r.qty !== '' ? num(r.qty) : '',
+      num(r.income) || '',
+      num(r.expense) || '',
+      num(r.unitPrice) || '',
+      obj.runBal,
+      r.note || ''
+    ]);
+  });
+  var wsZ2 = XLSX.utils.aoa_to_sheet(z2AoA);
+  polishSheet(
+    wsZ2,
+    [11, 12, 34, 9, 12, 12, 10, 13, 30],
+    { 3: '#,##0', 4: '#,##0', 5: '#,##0', 6: '#,##0.0', 7: '#,##0' },
+    0,
+    [0]
+  );
+  XLSX.utils.book_append_sheet(wb, wsZ2, '朱二');
+
+  // 3. 商品分析（依台幣總價由高到低）
+  var agg = computeProductAnalysis(DATA.haikuai, '', '__ALL__', 'total');
+  var anAoA = [['商品','筆數','總數量','總重(kg)','台幣總價含運','平均單件台幣']];
+  agg.forEach(function(g){
+    anAoA.push([g.item, g.count, round2(g.qty), round2(g.weight), Math.round(g.total), round2(g.avgUnit)]);
+  });
+  var wsAn = XLSX.utils.aoa_to_sheet(anAoA);
+  polishSheet(
+    wsAn,
+    [34, 9, 11, 11, 14, 13],
+    { 1: '#,##0', 2: '#,##0', 3: '#,##0.00', 4: '#,##0', 5: '#,##0.0' },
+    0
+  );
+  XLSX.utils.book_append_sheet(wb, wsAn, '商品分析');
+
+  // 4. 朱二存
+  var sAoA = [['日期','金額','累計總計','用途']];
+  var cum = 0;
+  DATA.zhu2Save.forEach(function(r){
+    cum += num(r.amount);
+    sAoA.push([r.date || '', num(r.amount), round2(cum), r.note || '']);
+  });
+  var wsS = XLSX.utils.aoa_to_sheet(sAoA);
+  polishSheet(wsS, [13, 13, 14, 30], { 1: '#,##0', 2: '#,##0' }, 0);
+  XLSX.utils.book_append_sheet(wb, wsS, '朱二存');
+
+  // 5. 四結爸帳 & 媽帳
+  var dAoA = [['日期','項目','支出金額','收入','合計欠款']];
+  DATA.dadLeft.forEach(function(r){ dAoA.push([r.date || '', r.item || '', r.expense, r.income, r.debt]); });
+  var wsD = XLSX.utils.aoa_to_sheet(dAoA);
+  polishSheet(wsD, [13, 28, 12, 12, 13], { 2: '#,##0', 3: '#,##0', 4: '#,##0' }, 0);
+  XLSX.utils.book_append_sheet(wb, wsD, '四結爸帳');
+
+  var mAoA = [['日期','項目','收入','支出','餘額']];
+  DATA.momLeft.forEach(function(r){ mAoA.push([r.date || '', r.item || '', r.income, r.expense, r.balance]); });
+  var wsM = XLSX.utils.aoa_to_sheet(mAoA);
+  polishSheet(wsM, [13, 28, 12, 12, 13], { 2: '#,##0', 3: '#,##0', 4: '#,##0' }, 0);
+  XLSX.utils.book_append_sheet(wb, wsM, '媽帳');
+
+  // 6. 地址
+  var adAoA = [['收貨地址']].concat(DATA.addresses.map(function(a){ return [a.text]; }));
+  var wsAd = XLSX.utils.aoa_to_sheet(adAoA);
+  polishSheet(wsAd, [72], null, 0);
+  XLSX.utils.book_append_sheet(wb, wsAd, '地址');
+
+  // 7. 其他工作表（原樣保留）
+  [['積材',DATA.jicaiRaw],['批貨',DATA.pihuoRaw],['朱一車貸',DATA.carLoanRaw],
+   ['土地',DATA.landRaw],['整修',DATA.renoRaw],['成本試算',DATA.costRaw],['九分耕作',DATA.farmRaw]]
+  .forEach(function(pair){
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pair[1].length ? pair[1] : [['（無資料）']]), pair[0]);
+  });
+
+  return wb;
+}
+
 function exportExcel(){
   if (!DATA.hasData){ toast('目前沒有資料可匯出'); return; }
-  var wb = buildWorkbook();
-  var fname = '阿里貿易_匯出_' + todayISO().replace(/-/g,'') + '.xlsx';
+  var wb = buildPrettyWorkbook();
+  var fname = '阿里貿易_專業報表_' + todayISO().replace(/-/g,'') + '.xlsx';
   XLSX.writeFile(wb, fname);
-  toast('已另存 Excel 新檔：' + fname + '（含「狀態」與朱二「發貨日」）');
+  toast('已匯出專業報表：' + fname + '（最新排序＋欄寬與千分位）');
 }
 
 async function saveBackExcel(){
@@ -3322,7 +3508,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.13').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.14').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
