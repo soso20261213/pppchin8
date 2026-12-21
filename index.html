@@ -166,7 +166,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 .z2-table td.z2-name{font-weight:700;color:#2f1f13;max-width:340px;word-break:break-word}
 .z2-bal-neg{color:#b02a1d;font-weight:700}
 .z2-bal-pos{color:#2f1f13;font-weight:600}
-.z2-tbl-outer{max-width:1040px}
+.z2-tbl-outer{width:100%}
 .batch-bar{background:#fdecd9;border:1.5px solid #e6b486;border-radius:12px;padding:8px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .batch-bar strong{color:var(--accent-dark)}
 .addr-opt{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;font-size:12.5px}
@@ -283,7 +283,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v3.7</span>
+          <span class="ver-badge" id="verTop">v3.8</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -345,7 +345,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v3.7</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v3.8</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -372,7 +372,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v3.7';
+var APP_VERSION = 'v3.8';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2009,7 +2009,7 @@ function renderZhu2Into(body, rerender){
         '<button type="button" class="btn btn-primary btn-sm" id="btnAddZ2">+ 新增紀錄</button>' +
       '</div></div>' +
       '<div class="filters no-print"><input type="search" class="search" id="lSearch" placeholder="搜尋明細、發貨日或序號..." value="' + esc(ui.ledgerQuery) + '"></div>' +
-      '<div class="tbl-wrap z2-tbl-outer"><table class="z2-table"><thead><tr><th class="ctr no-print" style="width:46px">請款</th><th class="ctr" style="width:58px">序號</th><th style="width:94px">發貨日</th><th style="width:280px">明細</th><th class="num" style="width:74px">數量</th><th class="num" style="width:96px">入帳</th><th class="num" style="width:102px">台幣支出</th><th class="num" style="width:82px">單價</th><th class="num" style="width:96px">餘額</th><th class="ctr no-print" style="width:104px">操作</th></tr></thead><tbody>' +
+      '<div class="tbl-wrap z2-tbl-outer"><table class="z2-table"><thead><tr><th class="ctr no-print" style="width:50px">請款</th><th class="ctr" style="width:66px">序號</th><th style="width:102px">發貨日</th><th>明細</th><th class="num" style="width:82px">數量</th><th class="num" style="width:104px">入帳</th><th class="num" style="width:108px">台幣支出</th><th class="num" style="width:86px">單價</th><th class="num" style="width:104px">餘額</th><th class="ctr no-print" style="width:112px">操作</th></tr></thead><tbody>' +
       rows.map(function(obj){
         var r = obj.row;
         var isSel = !!ui.z2Selected[obj.idx];
@@ -2735,7 +2735,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=3.7').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=3.8').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
