@@ -314,7 +314,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.19</span>
+          <span class="ver-badge" id="verTop">v4.20</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -335,11 +335,9 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <nav class="tabs no-print" id="mainTabs">
     <button type="button" class="tab active" data-tab="haikuai">海快明細</button>
     <button type="button" class="tab" data-tab="zhu2">朱二</button>
-    <button type="button" class="tab" data-tab="overview">總覽</button>
-    <button type="button" class="tab" data-tab="analysis">商品分析</button>
-    <button type="button" class="tab" data-tab="ledger">帳本管理</button>
-    <button type="button" class="tab" data-tab="calc">積材試算</button>
     <button type="button" class="tab" data-tab="address">收貨地址</button>
+    <button type="button" class="tab" data-tab="overview">總覽</button>
+    <button type="button" class="tab" data-tab="calc">積材試算</button>
     <button type="button" class="tab" data-tab="others">其他工作表</button>
   </nav>
 
@@ -376,7 +374,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.19</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
+    <div>阿里貿易 <span id="verFoot">v4.20</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
@@ -403,7 +401,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.19';
+var APP_VERSION = 'v4.20';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -425,7 +423,7 @@ var ui = {
   ledgerSub: '朱二存',
   ledgerQuery: '',
   z2Selected: {},
-  otherSub: '批貨',
+  otherSub: '土地',
   addrQuery: '',
   lastCopyTsv: ''
 };
@@ -1453,15 +1451,9 @@ function renderOverview(){
 
   var pills = [
     { name:'海快', cnt: DATA.haikuai.length + ' 筆', tab:'haikuai' },
-    { name:'商品分析', cnt: '即時彙總', tab:'analysis' },
     { name:'朱二', cnt: DATA.zhu2.length + ' 筆', tab:'zhu2' },
-    { name:'朱二存', cnt: DATA.zhu2Save.length + ' 筆', tab:'ledger', sub:'朱二存' },
-    { name:'朱一車貸', cnt: DATA.carLoanRaw.length + ' 列', tab:'ledger', sub:'朱一車貸' },
-    { name:'四結爸帳', cnt: DATA.dadLeft.length + ' 筆', tab:'ledger', sub:'四結爸帳' },
-    { name:'媽帳', cnt: DATA.momLeft.length + ' 筆', tab:'ledger', sub:'媽帳' },
-    { name:'積材試算', cnt: DATA.jicaiRaw.length + ' 列', tab:'calc' },
     { name:'收貨地址', cnt: DATA.addresses.length + ' 筆', tab:'address' },
-    { name:'批貨', cnt: DATA.pihuoRaw.length + ' 列', tab:'others', osub:'批貨' },
+    { name:'積材試算', cnt: DATA.jicaiRaw.length + ' 列', tab:'calc' },
     { name:'土地', cnt: DATA.landRaw.length + ' 列', tab:'others', osub:'土地' },
     { name:'整修', cnt: DATA.renoRaw.length + ' 列', tab:'others', osub:'整修' },
     { name:'成本試算', cnt: DATA.costRaw.length + ' 列', tab:'calc' },
@@ -3166,7 +3158,6 @@ function renderAddresses(){
 function renderOthers(){
   var el = $('view-others');
   var subs = [
-    { key:'批貨', rows: DATA.pihuoRaw },
     { key:'土地', rows: DATA.landRaw },
     { key:'整修', rows: DATA.renoRaw },
     { key:'九分耕作', rows: DATA.farmRaw }
@@ -3587,7 +3578,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.19').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.20').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
