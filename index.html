@@ -314,7 +314,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.17</span>
+          <span class="ver-badge" id="verTop">v4.18</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -376,7 +376,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.17</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
+    <div>阿里貿易 <span id="verFoot">v4.18</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
@@ -403,7 +403,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.17';
+var APP_VERSION = 'v4.18';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1728,29 +1728,38 @@ function openShipDialog(){
   }
 
   var todayStr = todayISO().replace(/-/g, '/');
-  var sumQty = 0, sumTwd = 0, sumWeight = 0, hasCat2 = false, autoExtraRmb = 0;
+  var sumWeight = 0, autoExtraRmb = 0;
   var extraItems = [];
-  var nameSet = {};
-  var noteSet = [];
+  var cat2Items = [];
   items.forEach(function(r){
-    sumQty += num(r.qty);
-    sumTwd += num(r.twdTotal);
     sumWeight += num(r.weight);
-    if (String(r.cat || '').trim() === '2') hasCat2 = true;
     var nm = String(r.item || '').trim();
-    if (nm) nameSet[nm] = true;
     var nt = String(r.note || '').trim();
-    if (nt && noteSet.indexOf(nt) === -1) noteSet.push(nt);
+    if (String(r.cat || '').trim() === '2') cat2Items.push(r);
     var ex = extractNoteSurcharge(nt);
     if (ex > 0){
       autoExtraRmb = round2(autoExtraRmb + ex);
       extraItems.push((nm || '未命名') + ' +' + ex);
     }
   });
+  var hasCat2 = cat2Items.length > 0;
+  var z2Source = hasCat2 ? cat2Items : [];
+  var sumQty = 0, sumTwd = 0;
+  var nameSet = {};
+  var noteSet = [];
+  z2Source.forEach(function(r){
+    sumQty += num(r.qty);
+    sumTwd += num(r.twdTotal);
+    var nm = String(r.item || '').trim();
+    if (nm) nameSet[nm] = true;
+    var nt = String(r.note || '').trim();
+    if (nt && noteSet.indexOf(nt) === -1) noteSet.push(nt);
+  });
   var mergedNote = noteSet.join('\n---\n');
   var uniqNames = Object.keys(nameSet);
-  var mergedName = uniqNames.length === 1 ? uniqNames[0] : (uniqNames[0] ? uniqNames[0] + ' 等 ' + items.length + ' 筆合併' : '合併發貨 ' + items.length + ' 筆');
+  var mergedName = uniqNames.length === 1 ? uniqNames[0] : (uniqNames[0] ? uniqNames[0] + ' 等 ' + z2Source.length + ' 筆合併' : (z2Source.length ? '合併發貨 ' + z2Source.length + ' 筆' : ''));
   var mergedUnit = sumQty > 0 ? round2(sumTwd / sumQty) : 0;
+  var skippedCount = items.length - cat2Items.length;
 
   var body =
     '<div class="form-grid" style="margin-bottom:10px">' +
@@ -1775,7 +1784,11 @@ function openShipDialog(){
       '<button type="button" class="btn btn-sm" id="sdDownloadTxt">下載 .txt</button>' +
     '</div>' +
     '<div style="padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--tray)">' +
-      '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--ink)"><input type="checkbox" class="chk" id="sdSyncZ2" ' + (hasCat2 ? 'checked' : '') + '> 合併成 1 筆寫入「朱二」帳本（合計 ' + fmtInt(sumTwd) + ' 元 / ' + fmtDec(sumQty, 0) + ' 件）</label>' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--ink)"><input type="checkbox" class="chk" id="sdSyncZ2" ' + (hasCat2 ? 'checked' : '') + (hasCat2 ? '' : ' disabled') + '> ' +
+        (hasCat2
+          ? ('僅合併分類「2」共 ' + cat2Items.length + ' 筆寫入「朱二」（合計 ' + fmtInt(sumTwd) + ' 元 / ' + fmtDec(sumQty, 0) + ' 件' + (skippedCount > 0 ? '｜已自動排除非分類2的 ' + skippedCount + ' 筆' : '') + '）')
+          : '本次勾選包裹皆非分類「2」，不會寫入「朱二」帳本') +
+      '</label>' +
       '<div id="sdZ2Box" style="margin-top:8px;display:' + (hasCat2 ? 'block' : 'none') + '">' +
         '<div class="form-grid">' +
           '<div class="field full"><label>寫入朱二明細名稱</label><input id="sdZ2Name" value="' + esc(mergedName) + '"></div>' +
@@ -3560,7 +3573,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.17').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.18').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
