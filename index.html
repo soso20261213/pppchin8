@@ -238,7 +238,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v1.4</span>
+          <span class="ver-badge" id="verTop">v1.5</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -299,7 +299,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v1.4</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v1.5</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -326,7 +326,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v1.4';
+var APP_VERSION = 'v1.5';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -360,6 +360,7 @@ function emptyData(){
     updatedAt: '',
     lastRate: 5.5,
     lastShipRate: 9.5,
+    alipayAccount: '',
     haikuai: [],     // {id, rate, shipRate, cat, tracking, item, rmb, qty, weight, twdTotal, twdUnit, shipDate}
     addresses: [],   // {text}
     zhu2Save: [],    // {date, amount, cumTotal, note}
@@ -1000,6 +1001,36 @@ function buildForwarderMessage(items, transport, shipDate, addrText){
   return lines.join('\n');
 }
 
+function openAlipayDialog(){
+  var savedAcc = DATA.alipayAccount || '';
+  var body =
+    '<div class="form-grid" style="margin-bottom:10px">' +
+      '<div class="field"><label>下單筆數</label><input id="apQty" type="number" min="1" step="1" value="5"></div>' +
+      '<div class="field"><label>單筆金額 (元)</label><input id="apUnit" type="number" step="0.1" value="199.5"></div>' +
+      '<div class="field full"><label>支付寶帳號（僅存本機，會自動記住）</label><input id="apAcc" placeholder="例如：xxxx@（僅存於您的瀏覽器）" value="' + esc(savedAcc) + '"></div>' +
+    '</div>' +
+    '<div class="field"><label>訊息預覽（可修改後直接複製貼上）</label><textarea id="apMsg" class="msg-box" style="min-height:110px"></textarea></div>';
+
+  openModal('支付寶代付訊息產生器', body, function(){
+    var acc = ($('apAcc').value || '').trim();
+    DATA.alipayAccount = acc;
+    saveData();
+    copyText($('apMsg').value, '已複製支付寶代付訊息！');
+    closeModal();
+  });
+  $('modalSave').textContent = '複製訊息';
+
+  function refreshAp(){
+    var q = num($('apQty').value);
+    var u = num($('apUnit').value);
+    var tot = round2(q * u);
+    var acc = ($('apAcc').value || '').trim();
+    $('apMsg').value = '剛下了' + q + '筆' + u + '合計' + tot + '元\n請扣除手續費後幫我轉到' + (acc || '（請填支付寶帳號）') + '感謝';
+  }
+  ['apQty','apUnit','apAcc'].forEach(function(id){ $(id).addEventListener('input', refreshAp); });
+  refreshAp();
+}
+
 function openShipDialog(){
   var items = getSelectedHaikuai();
   if (!items.length){ toast('請先勾選要運回台灣的包裹'); return; }
@@ -1129,7 +1160,10 @@ function renderHaikuai(){
       '<div class="card-head">' +
         '<div><h3 class="card-title">海快明細（共 ' + fmtInt(filtered.length) + ' 筆）</h3>' +
         '<div class="card-sub">台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg｜<span style="color:#1e6b56;font-weight:700">底色標示＝已發貨</span></div></div>' +
-        '<button type="button" class="btn btn-primary btn-sm no-print" id="btnAddHk">+ 新增海快</button>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
+          '<button type="button" class="btn btn-sm" id="btnOpenAlipay">支付寶代付訊息</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btnAddHk">+ 新增海快</button>' +
+        '</div>' +
       '</div>' +
       (selCount > 0 ?
         '<div class="batch-bar no-print">' +
@@ -1198,6 +1232,7 @@ function renderHaikuai(){
   el.innerHTML = html;
 
   $('btnAddHk').addEventListener('click', function(){ openHaikuaiModal(null); });
+  if ($('btnOpenAlipay')) $('btnOpenAlipay').addEventListener('click', openAlipayDialog);
   if ($('hkBarTransport')) $('hkBarTransport').addEventListener('change', function(){ ui.hkTransport = this.value; });
   if ($('btnOpenShipDialog')) $('btnOpenShipDialog').addEventListener('click', openShipDialog);
   if ($('btnClearSel')) $('btnClearSel').addEventListener('click', function(){ ui.hkSelected = {}; renderHaikuai(); });
