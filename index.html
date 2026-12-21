@@ -314,7 +314,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>有購好丸</h1>
-          <span class="ver-badge" id="verTop">v4.24</span>
+          <span class="ver-badge" id="verTop">v4.25</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -374,7 +374,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>有購好丸 <span id="verFoot">v4.24</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
+    <div>有購好丸 <span id="verFoot">v4.25</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
@@ -401,7 +401,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.24';
+var APP_VERSION = 'v4.25';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2401,24 +2401,51 @@ function renderAnalysis(){
   });
 }
 
-function renderRawTable(rows){
+function renderRawTable(rows, opts){
   if (!rows || !rows.length) return '<div class="empty"><p>此工作表目前無資料</p></div>';
+  var editable = !!(opts && opts.editable);
   var maxCols = 0;
-  rows.forEach(function(r){ if (r.length > maxCols) maxCols = r.length; });
-  while (maxCols > 1 && rows.every(function(r){ return !hasVal(r[maxCols - 1]); })) maxCols--;
-  var html = '<div class="tbl-wrap"><table><tbody>';
-  rows.slice(0, 500).forEach(function(r, idx){
+  rows.forEach(function(r){ if (Array.isArray(r) && r.length > maxCols) maxCols = r.length; });
+  while (maxCols > 1 && rows.every(function(r){ return !r || !hasVal(r[maxCols - 1]); })) maxCols--;
+  // Detect numeric columns so header & data cells share exact same alignment
+  var isNumCol = [];
+  for (var c = 0; c < maxCols; c++){
+    var numCnt = 0, strCnt = 0;
+    for (var ri = 1; ri < rows.length; ri++){
+      var rv = rows[ri] ? rows[ri][c] : '';
+      if (!hasVal(rv)) continue;
+      if (typeof rv === 'number') numCnt++;
+      else strCnt++;
+    }
+    isNumCol[c] = (numCnt > 0 && numCnt >= strCnt);
+  }
+  var headRow = rows[0] || [];
+  var html = '<div class="tbl-wrap"><table><thead><tr>';
+  for (var hc = 0; hc < maxCols; hc++){
+    var hv = headRow[hc];
+    var htxt = (typeof hv === 'number') ? fmtDec(hv, 2) : String(hv == null ? '' : hv);
+    html += '<th' + (isNumCol[hc] ? ' class="num"' : '') + '>' + esc(htxt || ('欄' + (hc + 1))) + '</th>';
+  }
+  if (editable) html += '<th class="ctr no-print ops-sticky" style="width:96px">操作</th>';
+  html += '</tr></thead><tbody>';
+  rows.slice(1, 501).forEach(function(r, di){
+    var idx = di + 1;
     html += '<tr>';
-    for (var c = 0; c < maxCols; c++){
-      var v = r[c];
+    for (var cc = 0; cc < maxCols; cc++){
+      var v = r ? r[cc] : '';
       var txt = (typeof v === 'number') ? fmtDec(v, 2) : String(v == null ? '' : v);
-      if (idx === 0) html += '<th>' + esc(txt) + '</th>';
-      else html += '<td' + (typeof v === 'number' ? ' class="num"' : '') + '>' + esc(txt) + '</td>';
+      html += '<td' + (isNumCol[cc] ? ' class="num"' : '') + '>' + esc(txt) + '</td>';
+    }
+    if (editable){
+      html += '<td class="ctr no-print ops-sticky" style="white-space:nowrap">' +
+        '<button type="button" class="btn btn-sm" data-raw-edit="' + idx + '">改</button> ' +
+        '<button type="button" class="btn btn-sm btn-warn" data-raw-del="' + idx + '">刪</button>' +
+      '</td>';
     }
     html += '</tr>';
   });
   html += '</tbody></table></div>';
-  if (rows.length > 500) html += '<p class="card-sub">僅顯示前 500 列（共 ' + rows.length + ' 列）</p>';
+  if (rows.length > 501) html += '<p class="card-sub">僅顯示前 500 列（共 ' + (rows.length - 1) + ' 筆資料）</p>';
   return html;
 }
 
@@ -3151,17 +3178,69 @@ function renderOthers(){
     { key:'整修', rows: DATA.renoRaw }
   ];
   var cur = subs.find(function(s){ return s.key === ui.otherSub; }) || subs[0];
+  var maxCols = 0;
+  cur.rows.forEach(function(r){ if (Array.isArray(r) && r.length > maxCols) maxCols = r.length; });
+  while (maxCols > 1 && cur.rows.every(function(r){ return !r || !hasVal(r[maxCols - 1]); })) maxCols--;
+  var headRow = cur.rows[0] || [];
+
   el.innerHTML =
     '<div class="subtabs no-print">' +
     subs.map(function(s){
-      return '<button type="button" class="subtab ' + (ui.otherSub===s.key?'active':'') + '" data-osub="' + esc(s.key) + '">' + esc(s.key) + ' (' + s.rows.length + ')</button>';
+      return '<button type="button" class="subtab ' + (ui.otherSub===s.key?'active':'') + '" data-osub="' + esc(s.key) + '">' + esc(s.key) + ' (' + Math.max(0, s.rows.length - 1) + ')</button>';
     }).join('') +
     '</div>' +
-    '<div class="card"><div class="card-head"><h3 class="card-title">' + esc(cur.key) + '</h3></div>' +
-    (DATA.hasData ? renderRawTable(cur.rows) : '<div class="empty"><p>請先匯入 Excel 查看此工作表內容。</p></div>') +
+    '<div class="card"><div class="card-head"><h3 class="card-title">' + esc(cur.key) + '</h3>' +
+      (cur.rows.length ? '<button type="button" class="btn btn-primary btn-sm no-print" id="btnAddRawRow">+ 新增一列</button>' : '') +
+    '</div>' +
+    (DATA.hasData ? renderRawTable(cur.rows, { editable: true }) : '<div class="empty"><p>請先匯入 Excel 查看此工作表內容。</p></div>') +
     '</div>';
+
+  function openRawRowModal(rowIdx){
+    var isEdit = typeof rowIdx === 'number' && rowIdx > 0;
+    var row = isEdit ? (cur.rows[rowIdx] || []) : [];
+    var fieldsHtml = '<div class="form-grid">' + Array.from({ length: maxCols }).map(function(_, c){
+      var label = String(headRow[c] == null || headRow[c] === '' ? ('欄' + (c + 1)) : headRow[c]);
+      var val = row[c] == null ? '' : String(row[c]);
+      return '<div class="field"><label>' + esc(label) + '</label><input data-raw-col="' + c + '" value="' + esc(val) + '"></div>';
+    }).join('') + '</div>';
+    openModal((isEdit ? '編輯' : '新增') + '「' + cur.key + '」紀錄', fieldsHtml, function(){
+      var nextRow = [];
+      for (var c = 0; c < maxCols; c++){
+        var inp = $('modalBody').querySelector('[data-raw-col="' + c + '"]');
+        var rawVal = inp ? inp.value.trim() : '';
+        if (rawVal === ''){
+          nextRow.push('');
+        } else if (/^-?\d+(?:\.\d+)?$/.test(rawVal.replace(/,/g, '')) && !(c === 2 && cur.key === '土地' && rawVal.indexOf('-') > -1)){
+          nextRow.push(parseFloat(rawVal.replace(/,/g, '')));
+        } else {
+          nextRow.push(rawVal);
+        }
+      }
+      if (isEdit) cur.rows[rowIdx] = nextRow;
+      else cur.rows.push(nextRow);
+      saveData();
+      closeModal();
+      renderOthers();
+      toast((isEdit ? '已更新' : '已新增') + '「' + cur.key + '」紀錄');
+    });
+  }
+
   el.querySelectorAll('[data-osub]').forEach(function(b){
     b.addEventListener('click', function(){ ui.otherSub = b.getAttribute('data-osub'); renderOthers(); });
+  });
+  if ($('btnAddRawRow')) $('btnAddRawRow').addEventListener('click', function(){ openRawRowModal(null); });
+  el.querySelectorAll('[data-raw-edit]').forEach(function(b){
+    b.addEventListener('click', function(){ openRawRowModal(parseInt(b.getAttribute('data-raw-edit'), 10)); });
+  });
+  el.querySelectorAll('[data-raw-del]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var idx = parseInt(b.getAttribute('data-raw-del'), 10);
+      if (!confirm('確定要刪除「' + cur.key + '」這一列資料？')) return;
+      cur.rows.splice(idx, 1);
+      saveData();
+      renderOthers();
+      toast('已刪除該列資料');
+    });
   });
 }
 
@@ -3566,7 +3645,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.24').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.25').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
