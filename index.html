@@ -272,7 +272,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v3.3</span>
+          <span class="ver-badge" id="verTop">v3.4</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -334,7 +334,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v3.3</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v3.4</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -361,7 +361,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v3.3';
+var APP_VERSION = 'v3.4';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1982,27 +1982,30 @@ function renderZhu2Into(body, rerender){
         '<div class="bill-chip bc-inc"><div class="bc-l">入帳合計</div><div class="bc-v">' + fmtInt(selIn) + '</div></div>' +
         '<div class="bill-chip ' + (isCredit ? 'bc-credit' : 'bc-net') + '"><div class="bc-l">' + netLabel + '</div><div class="bc-v">' + fmtInt(netAbs) + '</div></div>' +
       '</div>' +
-      '<div class="bill-list">' + visualRowsHtml + '</div>' +
+      '<div style="margin-bottom:8px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#fff;text-align:center">' +
+        '<img id="billImgPreview" alt="請款明細圖片預覽" style="display:block;width:100%;height:auto">' +
+      '</div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
-        '<button type="button" class="btn btn-primary btn-sm" id="btnBillCopyImg">複製精美圖片（直接貼 LINE）</button>' +
         '<button type="button" class="btn btn-sm" id="btnBillDlImg">下載圖片 (.png)</button>' +
         '<button type="button" class="btn btn-sm" id="btnBillPrintFromModal">列印勾選</button>' +
+        '<button type="button" class="btn btn-sm" id="btnBillCopyText">複製文字備用</button>' +
       '</div>' +
-      '<div class="field"><label>純文字預覽（含色標，可修改後複製文字）</label><textarea id="z2BillTxt" class="msg-box" style="min-height:110px">' + esc(msg) + '</textarea></div>';
+      '<details style="font-size:12px;color:var(--muted)"><summary style="cursor:pointer;margin-bottom:4px">檢視／修改純文字備用</summary>' +
+        '<textarea id="z2BillTxt" class="msg-box" style="min-height:100px">' + esc(msg) + '</textarea>' +
+      '</details>';
 
-    openModal('朱二請款確認（共 ' + selRows.length + ' 筆）', bodyHtml, function(){
-      copyText($('z2BillTxt').value, '已複製朱二請款文字！');
-      closeModal();
+    openModal('朱二請款圖檔（共 ' + selRows.length + ' 筆）', bodyHtml, function(){
+      doCopyBillImg();
     });
-    $('modalSave').textContent = '複製文字';
+    $('modalSave').textContent = '複製圖片（貼 LINE）';
 
     function renderBillCanvas(){
       var dpr = 2;
-      var W = 720;
-      var pad = 20;
-      var colHeadH = 38;
-      var rowH = 38;
-      var sumH = 54;
+      var W = 760;
+      var pad = 16;
+      var colHeadH = 44;
+      var rowH = 46;
+      var sumH = 62;
       var H = pad + colHeadH + selRows.length * rowH + sumH + pad;
       var canvas = document.createElement('canvas');
       canvas.width = W * dpr;
@@ -2010,31 +2013,33 @@ function renderZhu2Into(body, rerender){
       var ctx = canvas.getContext('2d');
       ctx.scale(dpr, dpr);
 
-      // Clean white background (PDF-like, no page header)
+      // Clean white background (no header clutter)
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = '#dfd6c6';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#d8c8b4';
+      ctx.lineWidth = 2;
       ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
 
-      var xDate = pad + 14;
-      var xName = pad + 122;
+      var xDate = pad + 16;
+      var xName = pad + 128;
       var xQty = pad + 420;
-      var xInc = pad + 535;
-      var xExp = W - pad - 16;
+      var xUnit = pad + 505;
+      var xInc = pad + 605;
+      var xExp = W - pad - 18;
 
       // Table column header
       var y = pad;
-      ctx.fillStyle = '#faeadd';
+      ctx.fillStyle = '#f8e6d4';
       ctx.fillRect(pad + 1, y + 1, W - pad * 2 - 2, colHeadH - 1);
-      ctx.font = '700 13.5px "Noto Sans TC","Microsoft JhengHei",sans-serif';
-      ctx.fillStyle = '#462d1b';
+      ctx.font = '800 15px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+      ctx.fillStyle = '#3d2514';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       ctx.fillText('發貨日', xDate, y + colHeadH / 2);
       ctx.fillText('明細', xName, y + colHeadH / 2);
       ctx.textAlign = 'right';
       ctx.fillText('數量', xQty, y + colHeadH / 2);
+      ctx.fillText('單價', xUnit, y + colHeadH / 2);
       ctx.fillText('入帳', xInc, y + colHeadH / 2);
       ctx.fillText('支出', xExp, y + colHeadH / 2);
 
@@ -2045,14 +2050,12 @@ function renderZhu2Into(body, rerender){
         var hasInc = num(r.income) > 0;
         var isIncOnly = hasInc && !hasExp;
 
-        ctx.fillStyle = isIncOnly ? '#f2fbf6' : (idx % 2 === 1 ? '#fffaf4' : '#ffffff');
+        ctx.fillStyle = isIncOnly ? '#effaf4' : (idx % 2 === 1 ? '#fffaf4' : '#ffffff');
         ctx.fillRect(pad + 1, y, W - pad * 2 - 2, rowH);
-        // Color accent strip on left
-        ctx.fillStyle = isIncOnly ? '#228658' : '#c93b2b';
-        ctx.fillRect(pad + 1, y + 2, 4, rowH - 4);
+        ctx.fillStyle = isIncOnly ? '#1f8f5b' : '#c93b2b';
+        ctx.fillRect(pad + 1, y + 2, 5, rowH - 4);
 
-        // Row bottom divider
-        ctx.strokeStyle = '#efe5d8';
+        ctx.strokeStyle = '#eadfcd';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(pad + 1, y + rowH);
@@ -2060,39 +2063,41 @@ function renderZhu2Into(body, rerender){
         ctx.stroke();
 
         var cy = y + rowH / 2;
-        ctx.font = '500 13px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+        ctx.font = '600 14px "Noto Sans TC","Microsoft JhengHei",sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillStyle = '#7a6758';
+        ctx.fillStyle = '#6f5c4d';
         ctx.fillText(r.shipDate || '—', xDate, cy);
 
-        ctx.fillStyle = '#3d2a1c';
-        ctx.font = '700 13.5px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+        ctx.fillStyle = '#2d1e12';
+        ctx.font = '700 15px "Noto Sans TC","Microsoft JhengHei",sans-serif';
         var itemTxt = String(r.item || '');
-        if (itemTxt.length > 18) itemTxt = itemTxt.slice(0, 17) + '…';
+        if (itemTxt.length > 16) itemTxt = itemTxt.slice(0, 15) + '…';
         ctx.fillText(itemTxt, xName, cy);
 
         ctx.textAlign = 'right';
-        ctx.font = '500 13px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+        ctx.font = '600 14px "Noto Sans TC","Microsoft JhengHei",sans-serif';
         ctx.fillStyle = '#4a3a2c';
         ctx.fillText((r.qty !== '' && num(r.qty) > 0) ? fmtDec(r.qty, 0) : '', xQty, cy);
+        ctx.fillStyle = '#756254';
+        ctx.fillText((hasExp && num(r.qty) > 1 && num(r.unitPrice) > 0) ? fmtDec(r.unitPrice, 1) : '', xUnit, cy);
 
-        ctx.font = '700 13.5px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+        ctx.font = '800 15.5px "Noto Sans TC","Microsoft JhengHei",sans-serif';
         if (hasInc){
-          ctx.fillStyle = '#1c6b47';
+          ctx.fillStyle = '#146c43';
           ctx.fillText('+' + fmtInt(r.income), xInc, cy);
         }
         if (hasExp){
-          ctx.fillStyle = '#a82216';
+          ctx.fillStyle = '#b02a1d';
           ctx.fillText(fmtInt(r.expense), xExp, cy);
         }
         y += rowH;
       });
 
       // Summary bar
-      ctx.fillStyle = isCredit ? '#e6f4f7' : '#fff0d9';
+      ctx.fillStyle = isCredit ? '#e4f3f7' : '#ffedd2';
       ctx.fillRect(pad + 1, y, W - pad * 2 - 2, sumH - 1);
-      ctx.strokeStyle = isCredit ? '#93ccd8' : '#e5b869';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = isCredit ? '#86c5d4' : '#e4ae58';
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(pad + 1, y);
       ctx.lineTo(W - pad - 1, y);
@@ -2100,56 +2105,52 @@ function renderZhu2Into(body, rerender){
 
       var sy = y + sumH / 2;
       ctx.textAlign = 'left';
-      ctx.font = '700 13.5px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+      ctx.font = '800 15px "Noto Sans TC","Microsoft JhengHei",sans-serif';
       ctx.fillStyle = '#9e2418';
       ctx.fillText('支出合計：' + fmtInt(selOut), xDate, sy);
-      ctx.fillStyle = '#1c6b47';
-      ctx.fillText('入帳合計：' + fmtInt(selIn), pad + 215, sy);
+      ctx.fillStyle = '#146c43';
+      ctx.fillText('入帳合計：' + fmtInt(selIn), pad + 230, sy);
       ctx.textAlign = 'right';
-      ctx.font = '800 16px "Noto Sans TC","Microsoft JhengHei",sans-serif';
-      ctx.fillStyle = isCredit ? '#145b6b' : '#8c4b05';
+      ctx.font = '900 18px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+      ctx.fillStyle = isCredit ? '#10505f' : '#854504';
       ctx.fillText(netLabel + '：' + fmtInt(netAbs) + ' 元', xExp, sy);
 
       return canvas;
     }
 
-    $('btnBillCopyImg').addEventListener('click', function(){
-      var canvas = renderBillCanvas();
-      canvas.toBlob(function(blob){
+    var billCanvas = renderBillCanvas();
+    var previewImg = $('billImgPreview');
+    if (previewImg) previewImg.src = billCanvas.toDataURL('image/png');
+
+    function downloadBillBlob(blob, msg){
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '朱二請款_' + todayISO().replace(/-/g,'') + '.png';
+      a.click();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+      toast(msg || '已下載請款圖片 PNG');
+    }
+
+    function doCopyBillImg(){
+      billCanvas.toBlob(function(blob){
         if (!blob){ toast('產生圖片失敗'); return; }
         if (navigator.clipboard && window.ClipboardItem){
           navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(function(){
-            toast('已複製精美圖片！可直接貼到 LINE 給朱二');
+            toast('已複製圖檔！直接去 LINE 按貼上即可');
           }).catch(function(){
-            var a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = '朱二請款_' + todayISO().replace(/-/g,'') + '.png';
-            a.click();
-            setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
-            toast('瀏覽器不支援直接複製圖片，已自動為您下載 PNG');
+            downloadBillBlob(blob, '已自動下載 PNG，請直接傳圖片給朱二');
           });
         } else {
-          var a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = '朱二請款_' + todayISO().replace(/-/g,'') + '.png';
-          a.click();
-          setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
-          toast('已下載請款圖片 PNG');
+          downloadBillBlob(blob, '已下載請款圖片 PNG');
         }
       }, 'image/png');
-    });
+    }
 
     $('btnBillDlImg').addEventListener('click', function(){
-      var canvas = renderBillCanvas();
-      canvas.toBlob(function(blob){
-        if (!blob) return;
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = '朱二請款_' + todayISO().replace(/-/g,'') + '.png';
-        a.click();
-        setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
-        toast('已下載請款圖片 PNG');
-      }, 'image/png');
+      billCanvas.toBlob(function(blob){ if (blob) downloadBillBlob(blob); }, 'image/png');
+    });
+    $('btnBillCopyText').addEventListener('click', function(){
+      copyText($('z2BillTxt').value, '已複製純文字備用！');
     });
 
     $('btnBillPrintFromModal').addEventListener('click', function(){
@@ -2634,7 +2635,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=3.3').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=3.4').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
