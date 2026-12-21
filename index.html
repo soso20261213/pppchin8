@@ -283,7 +283,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v3.8</span>
+          <span class="ver-badge" id="verTop">v3.9</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -345,7 +345,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v3.8</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v3.9</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -372,7 +372,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v3.8';
+var APP_VERSION = 'v3.9';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -457,6 +457,17 @@ function fmtDec(v, d){
 function todayISO(){
   var d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function fmtSeq(seq, dateStr){
+  var n = Math.max(0, Math.round(num(seq)));
+  var yr = '';
+  if (dateStr){
+    var m = String(dateStr).match(/\b(20\d{2})\b/);
+    if (m) yr = m[1];
+  }
+  if (!yr) yr = String(new Date().getFullYear());
+  var numStr = n < 1000 ? String(n).padStart(3, '0') : String(n);
+  return yr + numStr;
 }
 function nowStamp(){
   var d = new Date();
@@ -1545,7 +1556,8 @@ function renderHaikuai(){
            (r.tracking || '').toLowerCase().indexOf(q) > -1 ||
            (r.shipDate || '').toLowerCase().indexOf(q) > -1 ||
            (r.note || '').toLowerCase().indexOf(q) > -1 ||
-           String(obj.seq).indexOf(q) > -1;
+           String(obj.seq).indexOf(q) > -1 ||
+           fmtSeq(obj.seq, r.shipDate).indexOf(q) > -1;
   });
   // Sort newest (bottom of Excel / highest seq) at top
   filtered.sort(function(a, b){ return b.seq - a.seq; });
@@ -1620,7 +1632,7 @@ function renderHaikuai(){
         var cls = sel ? 'row-selected' : (st === 'received' ? 'row-shipped' : (st === 'transit' ? 'row-transit' : ''));
         var dateLabel = r.shipDate || (st === 'received' ? '已到台' : (st === 'transit' ? '運送中' : '—'));
         return '<tr class="' + cls + '">' +
-          '<td class="ctr mono" style="color:var(--muted)">#' + obj.seq + '</td>' +
+          '<td class="ctr mono" style="color:var(--muted)">' + esc(fmtSeq(obj.seq, r.shipDate)) + '</td>' +
           '<td class="ctr no-print"><input type="checkbox" class="chk" data-hk-sel="' + esc(r.id) + '" ' + (sel?'checked':'') + ' aria-label="勾選打包"></td>' +
           '<td class="ctr no-print"><select class="st-sel st-' + st + '" data-hk-status="' + esc(r.id) + '">' +
             '<option value="pending" ' + (st==='pending'?'selected':'') + '>未發</option>' +
@@ -1966,7 +1978,8 @@ function renderZhu2Into(body, rerender){
     return !q ||
       (obj.row.item || '').toLowerCase().indexOf(q) > -1 ||
       (obj.row.shipDate || '').toLowerCase().indexOf(q) > -1 ||
-      String(obj.seq).indexOf(q) > -1;
+      String(obj.seq).indexOf(q) > -1 ||
+      fmtSeq(obj.seq, obj.row.shipDate).indexOf(q) > -1;
   });
   rows.sort(function(a, b){ return b.seq - a.seq; });
   var totIn = 0, totOut = 0;
@@ -2009,7 +2022,7 @@ function renderZhu2Into(body, rerender){
         '<button type="button" class="btn btn-primary btn-sm" id="btnAddZ2">+ 新增紀錄</button>' +
       '</div></div>' +
       '<div class="filters no-print"><input type="search" class="search" id="lSearch" placeholder="搜尋明細、發貨日或序號..." value="' + esc(ui.ledgerQuery) + '"></div>' +
-      '<div class="tbl-wrap z2-tbl-outer"><table class="z2-table"><thead><tr><th class="ctr no-print" style="width:50px">請款</th><th class="ctr" style="width:66px">序號</th><th style="width:102px">發貨日</th><th>明細</th><th class="num" style="width:82px">數量</th><th class="num" style="width:104px">入帳</th><th class="num" style="width:108px">台幣支出</th><th class="num" style="width:86px">單價</th><th class="num" style="width:104px">餘額</th><th class="ctr no-print" style="width:112px">操作</th></tr></thead><tbody>' +
+      '<div class="tbl-wrap z2-tbl-outer"><table class="z2-table"><thead><tr><th class="ctr no-print" style="width:50px">請款</th><th class="ctr" style="width:90px">序號</th><th style="width:102px">發貨日</th><th>明細</th><th class="num" style="width:82px">數量</th><th class="num" style="width:104px">入帳</th><th class="num" style="width:108px">台幣支出</th><th class="num" style="width:86px">單價</th><th class="num" style="width:104px">餘額</th><th class="ctr no-print" style="width:112px">操作</th></tr></thead><tbody>' +
       rows.map(function(obj){
         var r = obj.row;
         var isSel = !!ui.z2Selected[obj.idx];
@@ -2019,7 +2032,7 @@ function renderZhu2Into(body, rerender){
         var tsv = [r.item, r.qty, r.income || '', r.expense || ''].join('\t');
         return '<tr class="' + rowCls + '">' +
           '<td class="ctr no-print"><input type="checkbox" class="chk" data-z2-sel="' + obj.idx + '" ' + (isSel?'checked':'') + ' aria-label="勾選請款"></td>' +
-          '<td class="ctr mono" style="color:var(--muted)">#' + obj.seq + '</td><td style="white-space:nowrap;color:var(--muted)">' + esc(r.shipDate || '—') + '</td><td class="z2-name">' + esc(r.item) + '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num amt-in">' + (r.income?fmtInt(r.income):'') + '</td><td class="num amt-out">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num" style="color:var(--muted)">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num ' + balCls + '">' + fmtInt(r.balance) + '</td>' +
+          '<td class="ctr mono" style="color:var(--muted)">' + esc(fmtSeq(obj.seq, r.shipDate)) + '</td><td style="white-space:nowrap;color:var(--muted)">' + esc(r.shipDate || '—') + '</td><td class="z2-name">' + esc(r.item) + '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num amt-in">' + (r.income?fmtInt(r.income):'') + '</td><td class="num amt-out">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num" style="color:var(--muted)">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num ' + balCls + '">' + fmtInt(r.balance) + '</td>' +
           '<td class="ctr no-print" style="white-space:nowrap"><button type="button" class="btn btn-sm" data-z2-edit="' + obj.idx + '">改</button> <button type="button" class="btn btn-sm" data-lcopy="' + esc(tsv) + '">複製</button></td></tr>';
       }).join('') +
       '<tr class="z2-print-summary"><td colspan="4">勾選合計（' + selRows.length + ' 筆）</td><td class="num">' + fmtInt(selIn) + '</td><td class="num">' + fmtInt(selOut) + '</td><td class="num" colspan="2">應請款：' + fmtInt(selNet) + '</td></tr>' +
@@ -2735,7 +2748,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=3.8').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=3.9').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
