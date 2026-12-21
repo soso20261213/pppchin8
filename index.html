@@ -284,7 +284,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.4</span>
+          <span class="ver-badge" id="verTop">v4.5</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -346,7 +346,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.4</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v4.5</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -373,7 +373,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.4';
+var APP_VERSION = 'v4.5';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -840,7 +840,8 @@ function parseWorkbook(wb, filename, extras){
       expense: num(zr[3]),
       unitPrice: hasVal(zr[4]) ? round2(zr[4]) : (num(zr[1]) > 0 ? round2(num(zr[3]) / num(zr[1])) : 0),
       balance: hasVal(zr[5]) ? round2(zr[5]) : 0,
-      shipDate: formatExcelDate(zr[6])
+      shipDate: formatExcelDate(zr[6]),
+      note: String(zr[7] || '').trim()
     });
   }
 
@@ -951,11 +952,11 @@ function buildWorkbook(){
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sAoA), '朱二存');
 
   // 朱二
-  var z2AoA = [['明細','數量','入帳','台幣支出','單價','餘額','發貨日']];
+  var z2AoA = [['明細','數量','入帳','台幣支出','單價','餘額','發貨日','尺寸備註']];
   var bal = 0;
   DATA.zhu2.forEach(function(r){
     bal += num(r.income) - num(r.expense);
-    z2AoA.push([r.item, r.qty, r.income, r.expense, r.unitPrice, round2(bal), r.shipDate || '']);
+    z2AoA.push([r.item, r.qty, r.income, r.expense, r.unitPrice, round2(bal), r.shipDate || '', r.note || '']);
   });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(z2AoA), '朱二');
 
@@ -1411,6 +1412,7 @@ function openShipDialog(){
   var todayStr = todayISO().replace(/-/g, '/');
   var sumQty = 0, sumTwd = 0, sumWeight = 0, hasCat2 = false;
   var nameSet = {};
+  var noteSet = [];
   items.forEach(function(r){
     sumQty += num(r.qty);
     sumTwd += num(r.twdTotal);
@@ -1418,7 +1420,10 @@ function openShipDialog(){
     if (String(r.cat || '').trim() === '2') hasCat2 = true;
     var nm = String(r.item || '').trim();
     if (nm) nameSet[nm] = true;
+    var nt = String(r.note || '').trim();
+    if (nt && noteSet.indexOf(nt) === -1) noteSet.push(nt);
   });
+  var mergedNote = noteSet.join('\n---\n');
   var uniqNames = Object.keys(nameSet);
   var mergedName = uniqNames.length === 1 ? uniqNames[0] : (uniqNames[0] ? uniqNames[0] + ' 等 ' + items.length + ' 筆合併' : '合併發貨 ' + items.length + ' 筆');
   var mergedUnit = sumQty > 0 ? round2(sumTwd / sumQty) : 0;
@@ -1485,7 +1490,8 @@ function openShipDialog(){
         income: 0,
         expense: mTwd,
         unitPrice: mQty > 0 ? round2(mTwd / mQty) : 0,
-        balance: round2(lastBal - mTwd)
+        balance: round2(lastBal - mTwd),
+        note: mergedNote
       });
     }
     if (mark || syncZ2){
@@ -1893,7 +1899,8 @@ function openHaikuaiModal(rec){
           expense: expVal,
           unitPrice: target.qty > 0 ? round2(expVal / target.qty) : 0,
           balance: round2(lastBal - expVal),
-          shipDate: target.shipDate || ''
+          shipDate: target.shipDate || '',
+          note: target.note || ''
         });
         syncedZ2 = true;
       }
@@ -2035,6 +2042,7 @@ function renderZhu2Into(body, rerender){
     return !q ||
       (obj.row.item || '').toLowerCase().indexOf(q) > -1 ||
       (obj.row.shipDate || '').toLowerCase().indexOf(q) > -1 ||
+      (obj.row.note || '').toLowerCase().indexOf(q) > -1 ||
       String(obj.seq).indexOf(q) > -1 ||
       fmtSeq(obj.seq, obj.row.shipDate).indexOf(q) > -1;
   });
@@ -2089,7 +2097,7 @@ function renderZhu2Into(body, rerender){
         var tsv = [r.item, r.qty, r.income || '', r.expense || ''].join('\t');
         return '<tr class="' + rowCls + '">' +
           '<td class="ctr no-print"><input type="checkbox" class="chk" data-z2-sel="' + obj.idx + '" ' + (isSel?'checked':'') + ' aria-label="勾選請款"></td>' +
-          '<td class="ctr mono" style="color:var(--muted)">' + esc(fmtSeq(obj.seq, r.shipDate)) + '</td><td style="white-space:nowrap;color:var(--muted)">' + esc(r.shipDate || '—') + '</td><td class="z2-name">' + esc(r.item) + '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num amt-in">' + (r.income?fmtInt(r.income):'') + '</td><td class="num amt-out">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num" style="color:var(--muted)">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num ' + balCls + '">' + fmtInt(r.balance) + '</td>' +
+          '<td class="ctr mono" style="color:var(--muted)">' + esc(fmtSeq(obj.seq, r.shipDate)) + '</td><td style="white-space:nowrap;color:var(--muted)">' + esc(r.shipDate || '—') + '</td><td class="z2-name">' + esc(r.item) + (r.note ? '<br><button type="button" class="note-chip" data-z2-note="' + obj.idx + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') + '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num amt-in">' + (r.income?fmtInt(r.income):'') + '</td><td class="num amt-out">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num" style="color:var(--muted)">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num ' + balCls + '">' + fmtInt(r.balance) + '</td>' +
           '<td class="ctr no-print" style="white-space:nowrap"><button type="button" class="btn btn-sm" data-z2-edit="' + obj.idx + '">改</button> <button type="button" class="btn btn-sm" data-lcopy="' + esc(tsv) + '">複製</button></td></tr>';
       }).join('') +
       '<tr class="z2-print-summary"><td colspan="4">勾選合計（' + selRows.length + ' 筆）</td><td class="num">' + fmtInt(selIn) + '</td><td class="num">' + fmtInt(selOut) + '</td><td class="num" colspan="2">應請款：' + fmtInt(selNet) + '</td></tr>' +
@@ -2340,15 +2348,18 @@ function renderZhu2Into(body, rerender){
         '<div class="field"><label>數量 (B欄)</label><input id="mZ2Qty" type="number" step="1" value="' + esc(cur.qty) + '"></div>' +
         '<div class="field"><label>入帳 (C欄)</label><input id="mZ2In" type="number" step="1" value="' + esc(cur.income || '') + '"></div>' +
         '<div class="field"><label>台幣支出 (D欄)</label><input id="mZ2Out" type="number" step="1" value="' + esc(cur.expense || '') + '"></div>' +
+        '<div class="field full"><label>尺寸 / 商品註記 (H欄)</label><textarea id="mZ2Note" class="msg-box" style="min-height:80px" placeholder="同海快註記內容">' + esc(cur.note || '') + '</textarea></div>' +
       '</div>',
       function(){
         var item = ($('mZ2Item').value||'').trim(); if(!item){ toast('請填明細'); return; }
         var sd = ($('mZ2Date').value||'').trim();
+        var nt = ($('mZ2Note').value||'').trim();
         var qty = $('mZ2Qty').value === '' ? '' : num($('mZ2Qty').value);
         var inc = num($('mZ2In').value), exp = num($('mZ2Out').value);
         if (isEd){
           editRec.item = item;
           editRec.shipDate = sd;
+          editRec.note = nt;
           editRec.qty = qty;
           editRec.income = inc;
           editRec.expense = exp;
@@ -2361,13 +2372,30 @@ function renderZhu2Into(body, rerender){
             var s = hasVal(x.seq) ? num(x.seq) : (i + 1);
             return s > mx ? s : mx;
           }, 0);
-          var rec = { seq: maxZSeq + 1, item: item, shipDate: sd, qty: qty, income: inc, expense: exp, unitPrice: (num(qty)>0?round2(exp/num(qty)):0), balance: round2(lastBal + inc - exp) };
+          var rec = { seq: maxZSeq + 1, item: item, shipDate: sd, note: nt, qty: qty, income: inc, expense: exp, unitPrice: (num(qty)>0?round2(exp/num(qty)):0), balance: round2(lastBal + inc - exp) };
           DATA.zhu2.push(rec); DATA.hasData = true; saveData(); closeModal(); rerender();
           showCopyBanner('已新增朱二紀錄。點右側複製 A–D 欄貼回 Excel（發貨日 G 欄：' + (sd || '—') + '）：', [item, qty, inc||'', exp||''].join('\t'));
         }
       });
   }
   $('btnAddZ2').addEventListener('click', function(){ openZhu2Modal(null); });
+  body.querySelectorAll('[data-z2-note]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var idx = parseInt(b.getAttribute('data-z2-note'), 10);
+      var r = DATA.zhu2[idx];
+      if (!r) return;
+      openModal('朱二商品註記 / 尺寸：' + (r.item || ''),
+        '<div class="field"><label>註記內容（可修改或補充尺寸規格）</label><textarea id="mZ2NoteEdit" class="msg-box" style="min-height:140px">' + esc(r.note || '') + '</textarea></div>',
+        function(){
+          r.note = ($('mZ2NoteEdit').value || '').trim();
+          saveData();
+          closeModal();
+          rerender();
+          toast('已更新朱二註記');
+        });
+      $('modalSave').textContent = '儲存註記';
+    });
+  });
   body.querySelectorAll('[data-z2-edit]').forEach(function(b){
     b.addEventListener('click', function(){
       var idx = parseInt(b.getAttribute('data-z2-edit'), 10);
@@ -2805,7 +2833,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.4').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.5').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
