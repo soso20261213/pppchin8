@@ -122,10 +122,18 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 .tag{display:inline-block;padding:1px 7px;border-radius:999px;background:var(--tray);border:1px solid var(--border);font-size:11px;font-weight:700}
 .tag-g{background:var(--accent-soft);border-color:#b9dacd;color:var(--accent-dark)}
 .tag-r{background:var(--warn-soft);border-color:#e5b8ac;color:var(--warn)}
-.row-shipped{background:#e7f4ee!important}
-.row-shipped td:first-child{box-shadow:inset 4px 0 0 #2e856e}
-.row-shipped:hover{background:#dceee5!important}
-.row-selected{background:#fdecd9!important}
+.row-shipped{background:#fceceb!important}
+.row-shipped td:first-child{box-shadow:inset 4px 0 0 #c93b2b}
+.row-shipped:hover{background:#f9e0de!important}
+.row-transit{background:#fff3d9!important}
+.row-transit td:first-child{box-shadow:inset 4px 0 0 #e67e22}
+.row-transit:hover{background:#ffe9bf!important}
+.row-selected{background:#e6f2fc!important}
+.row-selected td:first-child{box-shadow:inset 4px 0 0 #2b7bba}
+.st-sel{padding:3px 6px;border-radius:999px;border:1px solid var(--border-strong);font-size:11.5px;font-weight:700;cursor:pointer;background:#fff;color:#3d352d}
+.st-sel.st-received{background:#f9d7d4;border-color:#d88c84;color:#8e1e14}
+.st-sel.st-transit{background:#ffe3b3;border-color:#dfaa5b;color:#8a4f06}
+.st-sel.st-pending{background:#f4f2ee;border-color:#ccc6bc;color:#4a433b}
 .batch-bar{background:#fdecd9;border:1.5px solid #e6b486;border-radius:12px;padding:8px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .batch-bar strong{color:var(--accent-dark)}
 .addr-opt{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;font-size:12.5px}
@@ -238,7 +246,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v2.1</span>
+          <span class="ver-badge" id="verTop">v2.2</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -299,7 +307,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v2.1</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v2.2</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -326,7 +334,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v2.1';
+var APP_VERSION = 'v2.2';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -562,10 +570,10 @@ function trimEmptyRows(rows){
   }
   return out;
 }
-function detectRedHaikuaiRows(uint8){
-  var redMap = {};
+function detectHaikuaiStatusRows(uint8){
+  var statusMap = {};
   try {
-    if (!XLSX || !XLSX.CFB || !uint8) return redMap;
+    if (!XLSX || !XLSX.CFB || !uint8) return statusMap;
     var zip = XLSX.CFB.read(uint8, { type: 'array' });
     var dec = new TextDecoder('utf-8');
     function readText(path){
@@ -576,33 +584,42 @@ function detectRedHaikuaiRows(uint8){
     var wbXml = readText('/xl/workbook.xml');
     var relsXml = readText('/xl/_rels/workbook.xml.rels');
     var stylesXml = readText('/xl/styles.xml');
-    if (!wbXml || !relsXml || !stylesXml) return redMap;
+    if (!wbXml || !relsXml || !stylesXml) return statusMap;
 
     var mSheet = wbXml.match(/<sheet[^>]*name="海快"[^>]*r:id="([^"]+)"/);
-    if (!mSheet) return redMap;
+    if (!mSheet) return statusMap;
     var rId = mSheet[1];
     var mRel = relsXml.match(new RegExp('<Relationship[^>]*Id="' + rId + '"[^>]*Target="([^"]+)"'));
-    if (!mRel) return redMap;
+    if (!mRel) return statusMap;
     var sheetPath = '/xl/' + mRel[1].replace(/^\/?xl\//, '').replace(/^\//, '');
 
     var fbMatch = stylesXml.match(/<fonts[^>]*>([\s\S]*?)<\/fonts>/);
     var fontsBlock = fbMatch ? fbMatch[1] : '';
     var fontMatches = fontsBlock.match(/<font[\s>][\s\S]*?<\/font>/g) || [];
-    var isRedFont = fontMatches.map(function(fx){
+    // Classify each font as 'received' (red), 'transit' (orange), or '' (black/default)
+    var fontStatus = fontMatches.map(function(fx){
       var cm = fx.match(/<color\s+[^>]*>/);
-      if (!cm) return false;
+      if (!cm) return '';
       var tag = cm[0];
+      var thm = tag.match(/theme="(\d+)"/);
+      if (thm && thm[1] === '5') return 'transit'; // Office theme Accent 2 = Orange
       var rgbm = tag.match(/rgb="([0-9A-Fa-f]{6,8})"/);
       if (rgbm){
         var hex = rgbm[1].length === 8 ? rgbm[1].slice(2) : rgbm[1];
         var r = parseInt(hex.slice(0,2), 16);
         var g = parseInt(hex.slice(2,4), 16);
         var b = parseInt(hex.slice(4,6), 16);
-        return r >= 150 && g <= 100 && b <= 100 && (r - Math.max(g, b)) >= 60;
+        // Orange (e.g. ED7D31, FF9900, E46C0A)
+        if (r >= 170 && g >= 70 && g <= 190 && b <= 95 && (r - g) >= 25 && (g - b) >= 25) return 'transit';
+        // Red (e.g. FF0000, C00000, 9C0006)
+        if (r >= 140 && g <= 90 && b <= 90 && (r - Math.max(g, b)) >= 60) return 'received';
       }
       var idxm = tag.match(/indexed="(\d+)"/);
-      if (idxm) return idxm[1] === '2' || idxm[1] === '10';
-      return false;
+      if (idxm){
+        if (idxm[1] === '2' || idxm[1] === '10') return 'received';
+        if (idxm[1] === '53' || idxm[1] === '46') return 'transit';
+      }
+      return '';
     });
 
     var xbMatch = stylesXml.match(/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/);
@@ -614,7 +631,7 @@ function detectRedHaikuaiRows(uint8){
     });
 
     var sheetXml = readText(sheetPath);
-    if (!sheetXml) return redMap;
+    if (!sheetXml) return statusMap;
     var re = /<c\s+r="E(\d+)"([^>]*)>/g;
     var m;
     while ((m = re.exec(sheetXml)) !== null){
@@ -624,17 +641,17 @@ function detectRedHaikuaiRows(uint8){
       if (!sm) continue;
       var sIdx = parseInt(sm[1], 10);
       var fId = (sIdx >= 0 && sIdx < xfs.length) ? xfs[sIdx] : -1;
-      if (fId >= 0 && isRedFont[fId]) redMap[rowNum] = true;
+      if (fId >= 0 && fontStatus[fId]) statusMap[rowNum] = fontStatus[fId];
     }
   } catch(err){}
-  return redMap;
+  return statusMap;
 }
 
-function parseWorkbook(wb, filename, redRowMap){
+function parseWorkbook(wb, filename, statusMap){
   var next = emptyData();
   next.sourceName = filename || '已匯入 Excel';
   next.updatedAt = nowStamp();
-  var redShippedCount = 0;
+  var cntReceived = 0, cntTransit = 0;
 
   // 1. 海快
   var hk = sheetRows(wb, '海快');
@@ -661,9 +678,11 @@ function parseWorkbook(wb, filename, redRowMap){
       twdTotal: hasVal(r[8]) ? round2(r[8]) : round2(((num(r[1]) * num(r[7])) + num(r[5])) * num(r[0])),
       twdUnit: hasVal(r[9]) ? round2(r[9]) : (num(r[6]) > 0 ? round2((hasVal(r[8]) ? num(r[8]) : ((num(r[1]) * num(r[7])) + num(r[5])) * num(r[0])) / num(r[6])) : 0),
       shipDate: formatExcelDate(r[15]),
-      shipped: !!formatExcelDate(r[15]) || !!(redRowMap && redRowMap[i + 1])
+      shipStatus: (statusMap && statusMap[i + 1]) ? statusMap[i + 1] : (formatExcelDate(r[15]) ? 'received' : 'pending'),
+      shipped: ((statusMap && statusMap[i + 1]) === 'received' || (statusMap && statusMap[i + 1]) === 'transit' || !!formatExcelDate(r[15]))
     };
-    if (rec.shipped) redShippedCount++;
+    if (rec.shipStatus === 'received') cntReceived++;
+    else if (rec.shipStatus === 'transit') cntTransit++;
     next.haikuai.push(rec);
     if (rec.rate > 0) next.lastRate = rec.rate;
     if (rec.shipRate > 0) next.lastShipRate = rec.shipRate;
@@ -771,7 +790,7 @@ function parseWorkbook(wb, filename, redRowMap){
   saveData();
   ui.hkPage = 1;
   renderAll();
-  toast('已唯讀匯入：' + filename + '（海快 ' + DATA.haikuai.length + ' 筆，已發貨 ' + redShippedCount + ' 筆）');
+  toast('已唯讀匯入：' + filename + '（海快 ' + DATA.haikuai.length + ' 筆｜已到台 ' + cntReceived + '｜已發未到 ' + cntTransit + '）');
 }
 
 function handleFile(file){
@@ -785,8 +804,8 @@ function handleFile(file){
     try {
       var u8 = new Uint8Array(e.target.result);
       var wb = XLSX.read(u8, { type: 'array' });
-      var redMap = detectRedHaikuaiRows(u8);
-      parseWorkbook(wb, file.name, redMap);
+      var stMap = detectHaikuaiStatusRows(u8);
+      parseWorkbook(wb, file.name, stMap);
     } catch(err){
       toast('匯入失敗：' + (err.message || err));
     }
@@ -1047,8 +1066,13 @@ function renderOverview(){
   });
 }
 
+function getShipStatus(r){
+  if (r.shipStatus === 'received' || r.shipStatus === 'transit' || r.shipStatus === 'pending') return r.shipStatus;
+  if (r.shipped === true || !!r.shipDate) return 'received';
+  return 'pending';
+}
 function isShipped(r){
-  return r.shipped === true || !!r.shipDate;
+  return getShipStatus(r) !== 'pending';
 }
 
 function getSelectedHaikuai(){
@@ -1173,7 +1197,7 @@ function openShipDialog(){
     '<div class="field" style="margin-bottom:10px"><label>選擇收貨地址（共 ' + addrs.length + ' 筆，來自匯入的「地址」分頁）</label>' + addrHtml + '</div>' +
     '<div class="field" style="margin-bottom:8px"><label>集運訊息預覽（可直接修改後複製貼上給集運公司）</label><textarea id="sdMsg" class="msg-box"></textarea></div>' +
     '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
-      '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--accent-dark);cursor:pointer"><input type="checkbox" class="chk" id="sdMarkShipped" checked> 複製後同步標記這 ' + items.length + ' 筆為「已發貨」變色</label>' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--accent-dark);cursor:pointer"><input type="checkbox" class="chk" id="sdMarkShipped" checked> 複製後同步標記這 ' + items.length + ' 筆為「已發未到」（桔色）</label>' +
       '<button type="button" class="btn btn-sm" id="sdDownloadTxt">下載 .txt</button>' +
     '</div>';
 
@@ -1184,6 +1208,7 @@ function openShipDialog(){
     var sDate = ($('sdDate').value || '').trim();
     if (mark){
       items.forEach(function(r){
+        r.shipStatus = 'transit';
         r.shipped = true;
         if (!r.shipDate && sDate) r.shipDate = sDate;
       });
@@ -1193,9 +1218,9 @@ function openShipDialog(){
     }
     closeModal();
     renderAll();
-    if (mark) toast('已複製訊息並標記 ' + items.length + ' 筆為已發貨');
+    if (mark) toast('已複製訊息並標記 ' + items.length + ' 筆為「已發未到」（桔色）');
   });
-  $('modalSave').textContent = '複製並標記已發貨';
+  $('modalSave').textContent = '複製並標記已發未到';
 
   function getSelectedAddrText(){
     if (!addrs.length){
@@ -1216,7 +1241,7 @@ function openShipDialog(){
   document.querySelectorAll('input[name="sdAddr"]').forEach(function(rb){ rb.addEventListener('change', refreshPreview); });
   if ($('sdAddrManual')) $('sdAddrManual').addEventListener('input', refreshPreview);
   $('sdMarkShipped').addEventListener('change', function(){
-    $('modalSave').textContent = this.checked ? '複製並標記已發貨' : '僅複製訊息';
+    $('modalSave').textContent = this.checked ? '複製並標記已發未到' : '僅複製訊息';
   });
   $('sdDownloadTxt').addEventListener('click', function(){
     var blob = new Blob([$('sdMsg').value], { type: 'text/plain;charset=utf-8' });
@@ -1242,16 +1267,22 @@ function renderHaikuai(){
 
   var cats = getHaikuaiCats();
   var q = (ui.hkQuery || '').trim().toLowerCase();
-  var unshippedCnt = 0, shippedCnt = 0;
-  DATA.haikuai.forEach(function(r){ if (isShipped(r)) shippedCnt++; else unshippedCnt++; });
+  var cntPending = 0, cntTransit = 0, cntReceived = 0;
+  DATA.haikuai.forEach(function(r){
+    var st = getShipStatus(r);
+    if (st === 'received') cntReceived++;
+    else if (st === 'transit') cntTransit++;
+    else cntPending++;
+  });
 
   var filtered = DATA.haikuai.map(function(r, idx){
     return { row: r, seq: hasVal(r.seq) ? num(r.seq) : (idx + 1) };
   }).filter(function(obj){
     var r = obj.row;
-    var sh = isShipped(r);
-    if (ui.hkShipFilter === 'unshipped' && sh) return false;
-    if (ui.hkShipFilter === 'shipped' && !sh) return false;
+    var st = getShipStatus(r);
+    if (ui.hkShipFilter === 'pending' && st !== 'pending') return false;
+    if (ui.hkShipFilter === 'transit' && st !== 'transit') return false;
+    if (ui.hkShipFilter === 'received' && st !== 'received') return false;
     var ck = r.cat || '(未分類)';
     if (ui.hkCat !== '__ALL__' && ck !== ui.hkCat) return false;
     if (!q) return true;
@@ -1275,7 +1306,7 @@ function renderHaikuai(){
     '<div class="card">' +
       '<div class="card-head">' +
         '<div><h3 class="card-title">海快明細（共 ' + fmtInt(filtered.length) + ' 筆）</h3>' +
-        '<div class="card-sub">台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg｜<span style="color:#1e6b56;font-weight:700">底色標示＝已發貨</span></div></div>' +
+        '<div class="card-sub">台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg｜<span style="color:#a82216;font-weight:700">紅=已到台</span>・<span style="color:#b56509;font-weight:700">桔=已發未到</span>・<span>黑=未發</span></div></div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
           '<button type="button" class="btn btn-sm" id="btnOpenAlipay">支付寶代付訊息</button>' +
           '<button type="button" class="btn btn-primary btn-sm" id="btnAddHk">+ 新增海快</button>' +
@@ -1298,8 +1329,9 @@ function renderHaikuai(){
         '<input type="search" class="search" id="hkSearch" placeholder="搜尋商品、運單號、發貨日..." value="' + esc(ui.hkQuery) + '">' +
         '<div class="pill-row">' +
           '<button type="button" class="cpill ' + (ui.hkShipFilter==='all'?'active':'') + '" data-shf="all">全部狀態</button>' +
-          '<button type="button" class="cpill ' + (ui.hkShipFilter==='unshipped'?'active':'') + '" data-shf="unshipped">未發貨 (' + unshippedCnt + ')</button>' +
-          '<button type="button" class="cpill ' + (ui.hkShipFilter==='shipped'?'active':'') + '" data-shf="shipped">已發貨 (' + shippedCnt + ')</button>' +
+          '<button type="button" class="cpill ' + (ui.hkShipFilter==='pending'?'active':'') + '" data-shf="pending">未發 (' + cntPending + ')</button>' +
+          '<button type="button" class="cpill ' + (ui.hkShipFilter==='transit'?'active':'') + '" data-shf="transit">已發未到 (' + cntTransit + ')</button>' +
+          '<button type="button" class="cpill ' + (ui.hkShipFilter==='received'?'active':'') + '" data-shf="received">已到台 (' + cntReceived + ')</button>' +
         '</div>' +
         '<div class="pill-row">' +
           '<button type="button" class="cpill ' + (ui.hkCat === '__ALL__' ? 'active' : '') + '" data-cat="__ALL__">全分類 (' + DATA.haikuai.length + ')</button>' +
@@ -1311,19 +1343,24 @@ function renderHaikuai(){
       '<div class="tbl-wrap"><table><thead><tr>' +
         '<th class="ctr">序號</th>' +
         '<th class="ctr no-print" title="勾選打包回台">打包</th>' +
-        '<th class="ctr no-print" title="勾選切換已發貨變色">已發</th>' +
+        '<th class="ctr no-print" title="切換狀態：未發 / 已發未到 / 已到台">狀態</th>' +
         '<th>發貨日</th><th>商品</th><th class="ctr">分類</th><th class="num">數量</th><th class="num">重(kg)</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print">操作</th>' +
       '</tr></thead><tbody>' +
       pageRows.map(function(obj){
         var r = obj.row;
-        var sh = isShipped(r);
+        var st = getShipStatus(r);
         var sel = !!ui.hkSelected[r.id];
-        var cls = sel ? 'row-selected' : (sh ? 'row-shipped' : '');
+        var cls = sel ? 'row-selected' : (st === 'received' ? 'row-shipped' : (st === 'transit' ? 'row-transit' : ''));
+        var dateLabel = r.shipDate || (st === 'received' ? '已到台' : (st === 'transit' ? '運送中' : '—'));
         return '<tr class="' + cls + '">' +
           '<td class="ctr mono" style="color:var(--muted)">#' + obj.seq + '</td>' +
           '<td class="ctr no-print"><input type="checkbox" class="chk" data-hk-sel="' + esc(r.id) + '" ' + (sel?'checked':'') + ' aria-label="勾選打包"></td>' +
-          '<td class="ctr no-print"><input type="checkbox" class="chk" data-hk-ship="' + esc(r.id) + '" ' + (sh?'checked':'') + ' aria-label="切換已發貨"></td>' +
-          '<td style="white-space:nowrap">' + esc(r.shipDate || (sh ? '已發貨' : '—')) + '</td>' +
+          '<td class="ctr no-print"><select class="st-sel st-' + st + '" data-hk-status="' + esc(r.id) + '">' +
+            '<option value="pending" ' + (st==='pending'?'selected':'') + '>未發</option>' +
+            '<option value="transit" ' + (st==='transit'?'selected':'') + '>已發未到</option>' +
+            '<option value="received" ' + (st==='received'?'selected':'') + '>已到台</option>' +
+          '</select></td>' +
+          '<td style="white-space:nowrap">' + esc(dateLabel) + '</td>' +
           '<td><strong>' + esc(r.item || '—') + '</strong></td>' +
           '<td class="ctr"><span class="tag">' + esc(r.cat || '—') + '</span></td>' +
           '<td class="num">' + fmtDec(r.qty, 1) + '</td>' +
@@ -1386,17 +1423,20 @@ function renderHaikuai(){
       renderHaikuai();
     });
   });
-  el.querySelectorAll('[data-hk-ship]').forEach(function(cb){
-    cb.addEventListener('change', function(){
-      var id = cb.getAttribute('data-hk-ship');
+  el.querySelectorAll('[data-hk-status]').forEach(function(selEl){
+    selEl.addEventListener('change', function(){
+      var id = selEl.getAttribute('data-hk-status');
       var r = DATA.haikuai.find(function(x){ return x.id === id; });
       if (!r) return;
-      r.shipped = cb.checked;
-      if (cb.checked && !r.shipDate) r.shipDate = todayISO().replace(/-/g, '/');
-      if (!cb.checked) r.shipDate = '';
+      var nv = selEl.value;
+      r.shipStatus = nv;
+      r.shipped = (nv !== 'pending');
+      if (nv === 'transit' && !r.shipDate) r.shipDate = todayISO().replace(/-/g, '/');
+      if (nv === 'received' && !r.shipDate) r.shipDate = todayISO().replace(/-/g, '/');
+      if (nv === 'pending') r.shipDate = '';
       saveData();
       renderHaikuai();
-      toast(cb.checked ? '已標記為「已發貨」（變色）' : '已改回「未發貨」');
+      toast(nv === 'received' ? '已改為「已到台」（紅色）' : (nv === 'transit' ? '已改為「已發未到」（桔色）' : '已改回「未發」'));
     });
   });
   if ($('hkPrev')) $('hkPrev').addEventListener('click', function(){ if (ui.hkPage > 1){ ui.hkPage--; renderHaikuai(); window.scrollTo(0,0); } });
