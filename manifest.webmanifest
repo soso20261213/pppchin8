@@ -3,11 +3,11 @@
   "short_name": "阿里貿易",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f6f2e8",
-  "theme_color": "#008cb4",
+  "background_color": "#fdf5ec",
+  "theme_color": "#f5a65b",
   "icons": [
     {
-      "src": "icons/icon.svg?v=1.2",
+      "src": "icons/icon.svg?v=1.7",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
