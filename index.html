@@ -284,7 +284,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.0</span>
+          <span class="ver-badge" id="verTop">v4.1</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -346,7 +346,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.0</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v4.1</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -373,7 +373,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.0';
+var APP_VERSION = 'v4.1';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1209,7 +1209,7 @@ function getSelectedHaikuai(){
   return DATA.haikuai.filter(function(r){ return !!ui.hkSelected[r.id]; });
 }
 
-function buildForwarderMessage(items, transport, shipDate, addrText){
+function buildForwarderMessage(items, transport, shipDate, addrText, freightInfo){
   var lines = [];
   lines.push('【' + transport + '】集運發貨通知（共 ' + items.length + ' 筆）');
   if (shipDate) lines.push('發貨日：' + shipDate);
@@ -1233,12 +1233,20 @@ function buildForwarderMessage(items, transport, shipDate, addrText){
     parts.push(priceTxt);
     parts.push(fmtDec(qty, 0) + '件');
     if (wt > 0) parts.push(fmtDec(wt, 2) + 'kg');
-    lines.push((idx + 1) + '. ' + parts.join('｜'));
+    lines.push((idx + 1) + '. ' + parts.join('  '));
   });
   lines.push('');
   var sumParts = ['共 ' + fmtDec(totQty, 0) + '件', '總金額：' + fmtDec(totRmb, 2) + '元'];
   if (totW > 0) sumParts.push('總重：' + fmtDec(totW, 2) + 'kg');
-  lines.push('合計：' + sumParts.join('｜'));
+  lines.push('合計：' + sumParts.join('  '));
+  if (freightInfo && freightInfo.unitRate > 0){
+    lines.push('計費重：' + freightInfo.cw + 'kg（單價 ' + fmtDec(freightInfo.unitRate, 1) + '元/kg）  本次運費：' + fmtDec(freightInfo.freightRmb, 2) + '元');
+    if (freightInfo.needPay > 0){
+      lines.push('所餘運資：' + fmtDec(freightInfo.credit, 2) + '元  不足需補：' + fmtDec(freightInfo.needPay, 2) + '元（不足會下單補）');
+    } else {
+      lines.push('所餘運資：' + fmtDec(freightInfo.credit, 2) + '元  免補（剩餘 ' + fmtDec(Math.abs(freightInfo.needPay), 2) + '元）');
+    }
+  }
   if (addrText){
     lines.push('');
     lines.push('收貨地址：');
@@ -1513,7 +1521,9 @@ function openShipDialog(){
       '<div><div class="co-label">所餘運資 (RMB)</div><div class="co-val" style="font-size:15.5px">' + fmtDec(credit, 2) + ' 元</div></div>' +
       '<div><div class="co-label">' + (needPay > 0 ? '還需補繳 (RMB)' : '免補・剩餘運資') + '</div><div class="co-val" style="font-size:16px;color:' + (needPay > 0 ? '#b02a1d' : '#146c43') + '">' + fmtDec(Math.abs(needPay), 2) + ' 元</div></div>';
     $('sdFreightOut').innerHTML = outHtml;
-    $('sdMsg').value = buildForwarderMessage(items, ui.hkTransport, ($('sdDate').value||'').trim(), getSelectedAddrText());
+    $('sdMsg').value = buildForwarderMessage(items, ui.hkTransport, ($('sdDate').value||'').trim(), getSelectedAddrText(), {
+      cw: cw, unitRate: unitRate, freightRmb: freightRmb, credit: credit, needPay: needPay
+    });
   }
   $('sdTransport').addEventListener('change', refreshPreview);
   $('sdDate').addEventListener('input', refreshPreview);
@@ -2777,7 +2787,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.0').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.1').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
