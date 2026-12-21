@@ -50,7 +50,7 @@ a{color:var(--accent)}
 .gate-err{color:var(--warn);font-size:12.5px;min-height:18px;margin-top:8px}
 
 /* Layout */
-.wrap{max-width:1280px;margin:0 auto;padding:14px 14px 70px}
+.wrap{max-width:1680px;margin:0 auto;padding:14px 14px 70px}
 .topbar{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;box-shadow:var(--shadow);margin-bottom:12px}
 .brand{display:flex;align-items:center;gap:12px}
 .brand-icon{width:44px;height:44px;border-radius:12px;background:#ffd1a1;color:#9e3f0d;border:1.5px solid #e8b27d;font-size:34px;font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center;flex-shrink:0}
@@ -109,10 +109,22 @@ a{color:var(--accent)}
 .cpill.active{background:var(--accent);border-color:var(--accent);color:#fffdf8}
 
 /* Tables */
-.tbl-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border);border-radius:10px;background:#fff}
+.tbl-wrap{width:100%;max-height:72vh;overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border);border-radius:10px;background:#fff;scrollbar-width:auto;scrollbar-color:#d4ae88 #faeadd}
+.tbl-wrap::-webkit-scrollbar{height:10px;width:10px}
+.tbl-wrap::-webkit-scrollbar-track{background:#faeadd;border-radius:999px}
+.tbl-wrap::-webkit-scrollbar-thumb{background:#d4ae88;border-radius:999px;border:2px solid #faeadd}
+.tbl-wrap::-webkit-scrollbar-thumb:hover{background:#b98a5f}
 table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
-th,td{padding:7px 9px;border-bottom:1px solid #ece5d8;text-align:left;vertical-align:middle}
-th{background:var(--tray);font-weight:800;color:var(--ink);white-space:nowrap;position:sticky;top:0;z-index:1}
+th,td{padding:6px 7px;border-bottom:1px solid #ece5d8;text-align:left;vertical-align:middle}
+th{background:var(--tray);font-weight:800;color:var(--ink);white-space:nowrap;position:sticky;top:0;z-index:2}
+th.ops-sticky,td.ops-sticky{position:sticky;right:0;z-index:1;box-shadow:-4px 0 8px rgba(61,53,45,.06);background:#fff}
+th.ops-sticky{z-index:3;background:var(--tray)}
+tbody tr:hover td.ops-sticky{background:#faf6ee}
+tr.row-shipped td.ops-sticky{background:#fceceb!important}
+tr.row-shipped:hover td.ops-sticky{background:#f9e0de!important}
+tr.row-transit td.ops-sticky{background:#fff3d9!important}
+tr.row-transit:hover td.ops-sticky{background:#ffe9bf!important}
+tr.row-selected td.ops-sticky{background:#e6f2fc!important}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.ctr,th.ctr{text-align:center}
 tr:last-child td{border-bottom:none}
@@ -250,7 +262,8 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   .wrap{max-width:none;padding:0}
   .card,.kpi,.topbar{box-shadow:none;border-color:#ccc;break-inside:auto;page-break-inside:auto}
   .kpis{grid-template-columns:repeat(4,1fr)!important}
-  .tbl-wrap{overflow:visible!important;border-color:#ccc}
+  .tbl-wrap{max-height:none!important;overflow:visible!important;border-color:#ccc}
+  th.ops-sticky,td.ops-sticky{position:static!important;box-shadow:none!important}
   table{display:table!important;font-size:10px;line-height:1.3}
   thead{display:table-header-group}
   tr{break-inside:avoid;page-break-inside:avoid}
@@ -284,7 +297,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.7</span>
+          <span class="ver-badge" id="verTop">v4.8</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -346,8 +359,8 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.7</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
-    <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
+    <div>阿里貿易 <span id="verFoot">v4.8</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
 
@@ -512,9 +525,7 @@ function fallbackCopy(text, label){
   document.body.removeChild(ta);
 }
 function showCopyBanner(text, tsv){
-  ui.lastCopyTsv = tsv;
-  $('copyBannerText').textContent = text;
-  $('copyBanner').classList.remove('hidden');
+  ui.lastCopyTsv = tsv || '';
 }
 
 /* ---------- Storage ---------- */
@@ -1704,7 +1715,7 @@ function renderHaikuai(){
         '<th class="ctr">序號</th>' +
         '<th class="ctr no-print" title="勾選打包回台">打包</th>' +
         '<th class="ctr no-print" title="切換狀態：未發 / 已發未到 / 已到台">狀態</th>' +
-        '<th>發貨日</th><th>商品</th><th class="ctr">分類</th><th class="num">匯率</th><th class="num">數量</th><th class="num">重(kg)</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print">操作</th>' +
+        '<th>發貨日</th><th>商品</th><th class="ctr">分類</th><th class="num">匯率</th><th class="num">數量</th><th class="num">重(kg)</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print ops-sticky">操作</th>' +
       '</tr></thead><tbody>' +
       pageRows.map(function(obj){
         var r = obj.row;
@@ -1733,8 +1744,7 @@ function renderHaikuai(){
           '<td class="num"><strong>' + fmtInt(r.twdTotal) + '</strong></td>' +
           '<td class="num">' + fmtDec(r.twdUnit, 1) + '</td>' +
           '<td class="mono">' + esc(r.tracking || '—') + '</td>' +
-          '<td class="ctr no-print" style="white-space:nowrap">' +
-            '<button type="button" class="btn btn-sm" data-hk-copy="' + esc(r.id) + '" title="複製 A–H 欄貼回 Excel（I/J 欄留空交由公式自動計算）">複製貼回</button> ' +
+          '<td class="ctr no-print ops-sticky" style="white-space:nowrap">' +
             '<button type="button" class="btn btn-sm" data-hk-edit="' + esc(r.id) + '">改</button> ' +
             '<button type="button" class="btn btn-sm btn-warn" data-hk-del="' + esc(r.id) + '">刪</button>' +
           '</td>' +
@@ -1807,15 +1817,6 @@ function renderHaikuai(){
   if ($('hkPrev')) $('hkPrev').addEventListener('click', function(){ if (ui.hkPage > 1){ ui.hkPage--; renderHaikuai(); window.scrollTo(0,0); } });
   if ($('hkNext')) $('hkNext').addEventListener('click', function(){ if (ui.hkPage < totalPages){ ui.hkPage++; renderHaikuai(); window.scrollTo(0,0); } });
 
-  el.querySelectorAll('[data-hk-copy]').forEach(function(b){
-    b.addEventListener('click', function(){
-      var id = b.getAttribute('data-hk-copy');
-      var r = DATA.haikuai.find(function(x){ return x.id === id; });
-      if (!r) return;
-      var tsv = [r.rate, r.shipRate, r.cat, r.tracking, r.item, r.rmb, r.qty, r.weight].join('\t');
-      copyText(tsv, '已複製 A–H 欄！可直接貼進 Excel（I/J 欄公式會自動重算）');
-    });
-  });
   el.querySelectorAll('[data-hk-note]').forEach(function(b){
     b.addEventListener('click', function(){
       var r = DATA.haikuai.find(function(x){ return x.id === b.getAttribute('data-hk-note'); });
@@ -2871,7 +2872,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.7').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.8').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
