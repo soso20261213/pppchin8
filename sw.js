@@ -1,4 +1,4 @@
-const CACHE = 'pppchin8-ali-v4.6';
+const CACHE = 'pppchin8-ali-v4.7';
 const ASSETS = [
   './',
   './index.html',
