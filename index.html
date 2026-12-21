@@ -314,7 +314,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.18</span>
+          <span class="ver-badge" id="verTop">v4.19</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -376,7 +376,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.18</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
+    <div>阿里貿易 <span id="verFoot">v4.19</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
@@ -403,7 +403,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.18';
+var APP_VERSION = 'v4.19';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2506,7 +2506,7 @@ function renderZhu2Into(body, rerender){
         '<button type="button" class="btn btn-primary btn-sm" id="btnAddZ2">+ 新增紀錄</button>' +
       '</div></div>' +
       '<div class="filters no-print"><input type="search" class="search" id="lSearch" placeholder="搜尋明細、發貨日或序號..." value="' + esc(ui.ledgerQuery) + '"></div>' +
-      '<div class="tbl-wrap z2-tbl-outer"><table class="z2-table"><thead><tr><th class="ctr no-print" style="width:50px">請款</th><th class="ctr" style="width:90px">序號</th><th style="width:102px">發貨日</th><th>明細</th><th class="num" style="width:82px">數量</th><th class="num" style="width:104px">入帳</th><th class="num" style="width:108px">台幣支出</th><th class="num" style="width:86px">單價</th><th class="num" style="width:104px">餘額</th><th class="ctr no-print" style="width:112px">操作</th></tr></thead><tbody>' +
+      '<div class="tbl-wrap z2-tbl-outer"><table class="z2-table"><thead><tr><th class="ctr no-print" style="width:50px">請款</th><th class="ctr" style="width:90px">序號</th><th style="width:102px">發貨日</th><th>明細</th><th class="num" style="width:82px">數量</th><th class="num" style="width:104px">入帳</th><th class="num" style="width:108px">台幣支出</th><th class="num" style="width:86px">單價</th><th class="num" style="width:104px">餘額</th><th class="ctr no-print ops-sticky" style="width:100px">操作</th></tr></thead><tbody>' +
       rows.map(function(obj){
         var r = obj.row;
         var isSel = !!ui.z2Selected[obj.idx];
@@ -2520,7 +2520,7 @@ function renderZhu2Into(body, rerender){
             (isPrepaidItem(r) ? '<br><span class="prepaid-chip" title="朱二已付貨款，此處僅計運費">已付貨款・僅運費</span>' : '') +
             (r.note ? (isPrepaidItem(r) ? '' : '<br>') + '<button type="button" class="note-chip" data-z2-note="' + obj.idx + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') +
           '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num amt-in">' + (r.income?fmtInt(r.income):'') + '</td><td class="num amt-out">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num" style="color:var(--muted)">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num ' + balCls + '">' + fmtInt(r.balance) + '</td>' +
-          '<td class="ctr no-print" style="white-space:nowrap"><button type="button" class="btn btn-sm" data-z2-edit="' + obj.idx + '">改</button> <button type="button" class="btn btn-sm" data-lcopy="' + esc(tsv) + '">複製</button></td></tr>';
+          '<td class="ctr no-print ops-sticky" style="white-space:nowrap"><button type="button" class="btn btn-sm" data-z2-edit="' + obj.idx + '">改</button> <button type="button" class="btn btn-sm btn-warn" data-z2-del="' + obj.idx + '">刪</button></td></tr>';
       }).join('') +
       '<tr class="z2-print-summary"><td colspan="4">勾選合計（' + selRows.length + ' 筆）</td><td class="num">' + fmtInt(selIn) + '</td><td class="num">' + fmtInt(selOut) + '</td><td class="num" colspan="2">應請款：' + fmtInt(selNet) + '</td></tr>' +
       '</tbody></table></div></div>';
@@ -2822,6 +2822,20 @@ function renderZhu2Into(body, rerender){
     b.addEventListener('click', function(){
       var idx = parseInt(b.getAttribute('data-z2-edit'), 10);
       if (DATA.zhu2[idx]) openZhu2Modal(DATA.zhu2[idx]);
+    });
+  });
+  body.querySelectorAll('[data-z2-del]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var idx = parseInt(b.getAttribute('data-z2-del'), 10);
+      var r = DATA.zhu2[idx];
+      if (!r) return;
+      if (!confirm('確定刪除朱二紀錄：「' + (r.item || '') + '」（' + fmtInt(r.expense || r.income) + ' 元）？')) return;
+      DATA.zhu2.splice(idx, 1);
+      ui.z2Selected = {};
+      recalcZhu2Balances(DATA);
+      saveData();
+      rerender();
+      toast('已刪除該筆朱二紀錄並重算餘額');
     });
   });
   var ls = $('lSearch');
@@ -3573,7 +3587,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.18').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.19').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
