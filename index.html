@@ -314,7 +314,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>有購好丸</h1>
-          <span class="ver-badge" id="verTop">v4.23</span>
+          <span class="ver-badge" id="verTop">v4.24</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -374,7 +374,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>有購好丸 <span id="verFoot">v4.23</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
+    <div>有購好丸 <span id="verFoot">v4.24</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
@@ -401,7 +401,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.23';
+var APP_VERSION = 'v4.24';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1279,8 +1279,7 @@ function buildPrettyWorkbook(){
   XLSX.utils.book_append_sheet(wb, wsAd, '地址');
 
   // 7. 其他工作表（原樣保留）
-  [['積材',DATA.jicaiRaw],['批貨',DATA.pihuoRaw],['朱一車貸',DATA.carLoanRaw],
-   ['土地',DATA.landRaw],['整修',DATA.renoRaw],['成本試算',DATA.costRaw],['九分耕作',DATA.farmRaw]]
+  [['積材',DATA.jicaiRaw],['土地',DATA.landRaw],['整修',DATA.renoRaw],['成本試算',DATA.costRaw]]
   .forEach(function(pair){
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pair[1].length ? pair[1] : [['（無資料）']]), pair[0]);
   });
@@ -1456,8 +1455,7 @@ function renderOverview(){
     { name:'積材試算', cnt: DATA.jicaiRaw.length + ' 列', tab:'calc' },
     { name:'土地', cnt: DATA.landRaw.length + ' 列', tab:'others', osub:'土地' },
     { name:'整修', cnt: DATA.renoRaw.length + ' 列', tab:'others', osub:'整修' },
-    { name:'成本試算', cnt: DATA.costRaw.length + ' 列', tab:'calc' },
-    { name:'九分耕作', cnt: DATA.farmRaw.length + ' 列', tab:'others', osub:'九分耕作' }
+    { name:'成本試算', cnt: DATA.costRaw.length + ' 列', tab:'calc' }
   ];
 
   var html =
@@ -3150,8 +3148,7 @@ function renderOthers(){
   var el = $('view-others');
   var subs = [
     { key:'土地', rows: DATA.landRaw },
-    { key:'整修', rows: DATA.renoRaw },
-    { key:'九分耕作', rows: DATA.farmRaw }
+    { key:'整修', rows: DATA.renoRaw }
   ];
   var cur = subs.find(function(s){ return s.key === ui.otherSub; }) || subs[0];
   el.innerHTML =
@@ -3569,7 +3566,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.23').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.24').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
