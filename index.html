@@ -122,6 +122,17 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 .tag{display:inline-block;padding:1px 7px;border-radius:999px;background:var(--tray);border:1px solid var(--border);font-size:11px;font-weight:700}
 .tag-g{background:var(--accent-soft);border-color:#b9dacd;color:var(--accent-dark)}
 .tag-r{background:var(--warn-soft);border-color:#e5b8ac;color:var(--warn)}
+.row-shipped{background:#e7f4ee!important}
+.row-shipped td:first-child{box-shadow:inset 4px 0 0 #2e856e}
+.row-shipped:hover{background:#dceee5!important}
+.row-selected{background:#e8f1fb!important}
+.batch-bar{background:#e6f5fa;border:1.5px solid #8cc7dc;border-radius:12px;padding:8px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.batch-bar strong{color:var(--accent-dark)}
+.addr-opt{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;font-size:12.5px}
+.addr-opt:hover{border-color:var(--accent);background:var(--accent-soft)}
+.addr-opt input{margin-top:3px;flex-shrink:0}
+.chk{width:17px;height:17px;cursor:pointer;accent-color:var(--accent);vertical-align:middle}
+.msg-box{width:100%;min-height:190px;padding:10px 12px;border:1.5px solid var(--border-strong);border-radius:10px;background:#fff;font-family:ui-monospace,SFMono-Regular,Consolas,"Noto Sans TC",monospace;font-size:12.5px;line-height:1.5;resize:vertical}
 
 /* Pagination */
 .pager{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
@@ -227,7 +238,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v1.3</span>
+          <span class="ver-badge" id="verTop">v1.4</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -288,7 +299,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v1.3</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v1.4</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -315,7 +326,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v1.3';
+var APP_VERSION = 'v1.4';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -327,7 +338,10 @@ var ui = {
   tab: 'haikuai',
   hkQuery: '',
   hkCat: '__ALL__',
+  hkShipFilter: 'all',
   hkPage: 1,
+  hkSelected: {},
+  hkTransport: '海快',
   anQuery: '',
   anCat: '__ALL__',
   anSort: 'total',
@@ -575,7 +589,8 @@ function parseWorkbook(wb, filename){
       weight: num(r[7]),
       twdTotal: hasVal(r[8]) ? round2(r[8]) : round2(((num(r[1]) * num(r[7])) + num(r[5])) * num(r[0])),
       twdUnit: hasVal(r[9]) ? round2(r[9]) : (num(r[6]) > 0 ? round2((hasVal(r[8]) ? num(r[8]) : ((num(r[1]) * num(r[7])) + num(r[5])) * num(r[0])) / num(r[6])) : 0),
-      shipDate: formatExcelDate(r[15])
+      shipDate: formatExcelDate(r[15]),
+      shipped: !!formatExcelDate(r[15])
     };
     next.haikuai.push(rec);
     if (rec.rate > 0) next.lastRate = rec.rate;
@@ -854,6 +869,7 @@ function openModal(title, html, onSave){
 }
 function closeModal(){
   $('modalBg').classList.remove('open');
+  $('modalSave').textContent = '儲存';
   modalSaveFn = null;
 }
 
@@ -956,6 +972,123 @@ function renderOverview(){
   });
 }
 
+function isShipped(r){
+  return r.shipped === true || !!r.shipDate;
+}
+
+function getSelectedHaikuai(){
+  return DATA.haikuai.filter(function(r){ return !!ui.hkSelected[r.id]; });
+}
+
+function buildForwarderMessage(items, transport, shipDate, addrText){
+  var lines = [];
+  lines.push('【' + transport + '】集運發貨通知（共 ' + items.length + ' 筆）');
+  if (shipDate) lines.push('發貨日：' + shipDate);
+  lines.push('');
+  items.forEach(function(r, idx){
+    var parts = [];
+    if (r.tracking) parts.push(r.tracking);
+    if (r.item) parts.push(r.item + (num(r.qty) > 0 ? ' ×' + fmtDec(r.qty, 0) : ''));
+    if (!parts.length) parts.push('（未填品名／單號）');
+    lines.push((idx + 1) + '. ' + parts.join('｜'));
+  });
+  if (addrText){
+    lines.push('');
+    lines.push('收貨地址：');
+    lines.push(addrText);
+  }
+  return lines.join('\n');
+}
+
+function openShipDialog(){
+  var items = getSelectedHaikuai();
+  if (!items.length){ toast('請先勾選要運回台灣的包裹'); return; }
+
+  var addrs = DATA.addresses || [];
+  var addrHtml = '';
+  if (addrs.length){
+    addrHtml = '<div style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto">' +
+      addrs.map(function(a, i){
+        return '<label class="addr-opt"><input type="radio" name="sdAddr" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '><span>' + esc(a.text) + '</span></label>';
+      }).join('') +
+      '<label class="addr-opt"><input type="radio" name="sdAddr" value="__NONE__"><span style="color:var(--muted)">不附收貨地址</span></label>' +
+    '</div>';
+  } else {
+    addrHtml = '<div class="field"><input id="sdAddrManual" placeholder="尚未匯入地址分頁，可在此手動輸入（選填）"></div>';
+  }
+
+  var todayStr = todayISO().replace(/-/g, '/');
+  var body =
+    '<div class="form-grid" style="margin-bottom:10px">' +
+      '<div class="field"><label>運輸方式（預設海快）</label>' +
+        '<select id="sdTransport">' +
+          '<option value="海快" ' + (ui.hkTransport==='海快'?'selected':'') + '>海快</option>' +
+          '<option value="空運" ' + (ui.hkTransport==='空運'?'selected':'') + '>空運</option>' +
+          '<option value="海運" ' + (ui.hkTransport==='海運'?'selected':'') + '>海運</option>' +
+        '</select>' +
+      '</div>' +
+      '<div class="field"><label>發貨日</label><input id="sdDate" value="' + esc(todayStr) + '"></div>' +
+    '</div>' +
+    '<div class="field" style="margin-bottom:10px"><label>選擇收貨地址（共 ' + addrs.length + ' 筆，來自匯入的「地址」分頁）</label>' + addrHtml + '</div>' +
+    '<div class="field" style="margin-bottom:8px"><label>集運訊息預覽（可直接修改後複製貼上給集運公司）</label><textarea id="sdMsg" class="msg-box"></textarea></div>' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--accent-dark);cursor:pointer"><input type="checkbox" class="chk" id="sdMarkShipped" checked> 複製後同步標記這 ' + items.length + ' 筆為「已發貨」變色</label>' +
+      '<button type="button" class="btn btn-sm" id="sdDownloadTxt">下載 .txt</button>' +
+    '</div>';
+
+  openModal('打包發貨通知（已選 ' + items.length + ' 筆）', body, function(){
+    var txt = $('sdMsg').value;
+    copyText(txt, '已複製集運訊息！可直接貼給集運公司');
+    var mark = $('sdMarkShipped').checked;
+    var sDate = ($('sdDate').value || '').trim();
+    if (mark){
+      items.forEach(function(r){
+        r.shipped = true;
+        if (!r.shipDate && sDate) r.shipDate = sDate;
+      });
+      ui.hkSelected = {};
+      DATA.updatedAt = nowStamp();
+      saveData();
+    }
+    closeModal();
+    renderAll();
+    if (mark) toast('已複製訊息並標記 ' + items.length + ' 筆為已發貨');
+  });
+  $('modalSave').textContent = '複製並標記已發貨';
+
+  function getSelectedAddrText(){
+    if (!addrs.length){
+      var m = $('sdAddrManual');
+      return m ? (m.value || '').trim() : '';
+    }
+    var checked = document.querySelector('input[name="sdAddr"]:checked');
+    if (!checked || checked.value === '__NONE__') return '';
+    var idx = parseInt(checked.value, 10);
+    return addrs[idx] ? addrs[idx].text : '';
+  }
+  function refreshPreview(){
+    ui.hkTransport = $('sdTransport').value;
+    $('sdMsg').value = buildForwarderMessage(items, ui.hkTransport, ($('sdDate').value||'').trim(), getSelectedAddrText());
+  }
+  $('sdTransport').addEventListener('change', refreshPreview);
+  $('sdDate').addEventListener('input', refreshPreview);
+  document.querySelectorAll('input[name="sdAddr"]').forEach(function(rb){ rb.addEventListener('change', refreshPreview); });
+  if ($('sdAddrManual')) $('sdAddrManual').addEventListener('input', refreshPreview);
+  $('sdMarkShipped').addEventListener('change', function(){
+    $('modalSave').textContent = this.checked ? '複製並標記已發貨' : '僅複製訊息';
+  });
+  $('sdDownloadTxt').addEventListener('click', function(){
+    var blob = new Blob([$('sdMsg').value], { type: 'text/plain;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = ui.hkTransport + '_發貨通知_' + todayISO().replace(/-/g,'') + '.txt';
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+    toast('已下載 TXT 檔');
+  });
+  refreshPreview();
+}
+
 function renderHaikuai(){
   var el = $('view-haikuai');
   if (!DATA.hasData && !DATA.haikuai.length){
@@ -968,7 +1101,13 @@ function renderHaikuai(){
 
   var cats = getHaikuaiCats();
   var q = (ui.hkQuery || '').trim().toLowerCase();
+  var unshippedCnt = 0, shippedCnt = 0;
+  DATA.haikuai.forEach(function(r){ if (isShipped(r)) shippedCnt++; else unshippedCnt++; });
+
   var filtered = DATA.haikuai.filter(function(r){
+    var sh = isShipped(r);
+    if (ui.hkShipFilter === 'unshipped' && sh) return false;
+    if (ui.hkShipFilter === 'shipped' && !sh) return false;
     var ck = r.cat || '(未分類)';
     if (ui.hkCat !== '__ALL__' && ck !== ui.hkCat) return false;
     if (!q) return true;
@@ -978,6 +1117,7 @@ function renderHaikuai(){
   });
 
   var totals = computeHaikuaiTotals(filtered);
+  var selCount = getSelectedHaikuai().length;
   var perPage = 100;
   var totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
   if (ui.hkPage > totalPages) ui.hkPage = totalPages;
@@ -988,24 +1128,49 @@ function renderHaikuai(){
     '<div class="card">' +
       '<div class="card-head">' +
         '<div><h3 class="card-title">海快明細（共 ' + fmtInt(filtered.length) + ' 筆）</h3>' +
-        '<div class="card-sub">台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg</div></div>' +
+        '<div class="card-sub">台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg｜<span style="color:#1e6b56;font-weight:700">底色標示＝已發貨</span></div></div>' +
         '<button type="button" class="btn btn-primary btn-sm no-print" id="btnAddHk">+ 新增海快</button>' +
       '</div>' +
+      (selCount > 0 ?
+        '<div class="batch-bar no-print">' +
+          '<div>已勾選打包 <strong>' + selCount + '</strong> 筆</div>' +
+          '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+            '<select id="hkBarTransport" class="btn btn-sm">' +
+              '<option value="海快" ' + (ui.hkTransport==='海快'?'selected':'') + '>海快</option>' +
+              '<option value="空運" ' + (ui.hkTransport==='空運'?'selected':'') + '>空運</option>' +
+              '<option value="海運" ' + (ui.hkTransport==='海運'?'selected':'') + '>海運</option>' +
+            '</select>' +
+            '<button type="button" class="btn btn-primary btn-sm" id="btnOpenShipDialog">產生集運訊息</button>' +
+            '<button type="button" class="btn btn-sm" id="btnClearSel">取消勾選</button>' +
+          '</div>' +
+        '</div>' : '') +
       '<div class="filters no-print">' +
         '<input type="search" class="search" id="hkSearch" placeholder="搜尋商品、運單號、發貨日..." value="' + esc(ui.hkQuery) + '">' +
         '<div class="pill-row">' +
-          '<button type="button" class="cpill ' + (ui.hkCat === '__ALL__' ? 'active' : '') + '" data-cat="__ALL__">全部 (' + DATA.haikuai.length + ')</button>' +
+          '<button type="button" class="cpill ' + (ui.hkShipFilter==='all'?'active':'') + '" data-shf="all">全部狀態</button>' +
+          '<button type="button" class="cpill ' + (ui.hkShipFilter==='unshipped'?'active':'') + '" data-shf="unshipped">未發貨 (' + unshippedCnt + ')</button>' +
+          '<button type="button" class="cpill ' + (ui.hkShipFilter==='shipped'?'active':'') + '" data-shf="shipped">已發貨 (' + shippedCnt + ')</button>' +
+        '</div>' +
+        '<div class="pill-row">' +
+          '<button type="button" class="cpill ' + (ui.hkCat === '__ALL__' ? 'active' : '') + '" data-cat="__ALL__">全分類 (' + DATA.haikuai.length + ')</button>' +
           cats.map(function(c){
             return '<button type="button" class="cpill ' + (ui.hkCat === c.key ? 'active' : '') + '" data-cat="' + esc(c.key) + '">' + esc(c.key) + ' (' + c.count + ')</button>';
           }).join('') +
         '</div>' +
       '</div>' +
       '<div class="tbl-wrap"><table><thead><tr>' +
+        '<th class="ctr no-print" title="勾選打包回台">打包</th>' +
+        '<th class="ctr no-print" title="勾選切換已發貨變色">已發</th>' +
         '<th>發貨日</th><th>商品</th><th class="ctr">分類</th><th class="num">數量</th><th class="num">重(kg)</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print">操作</th>' +
       '</tr></thead><tbody>' +
       pageRows.map(function(r){
-        return '<tr>' +
-          '<td style="white-space:nowrap">' + esc(r.shipDate || '—') + '</td>' +
+        var sh = isShipped(r);
+        var sel = !!ui.hkSelected[r.id];
+        var cls = sel ? 'row-selected' : (sh ? 'row-shipped' : '');
+        return '<tr class="' + cls + '">' +
+          '<td class="ctr no-print"><input type="checkbox" class="chk" data-hk-sel="' + esc(r.id) + '" ' + (sel?'checked':'') + ' aria-label="勾選打包"></td>' +
+          '<td class="ctr no-print"><input type="checkbox" class="chk" data-hk-ship="' + esc(r.id) + '" ' + (sh?'checked':'') + ' aria-label="切換已發貨"></td>' +
+          '<td style="white-space:nowrap">' + esc(r.shipDate || (sh ? '已發貨' : '—')) + '</td>' +
           '<td><strong>' + esc(r.item || '—') + '</strong></td>' +
           '<td class="ctr"><span class="tag">' + esc(r.cat || '—') + '</span></td>' +
           '<td class="num">' + fmtDec(r.qty, 1) + '</td>' +
@@ -1033,6 +1198,10 @@ function renderHaikuai(){
   el.innerHTML = html;
 
   $('btnAddHk').addEventListener('click', function(){ openHaikuaiModal(null); });
+  if ($('hkBarTransport')) $('hkBarTransport').addEventListener('change', function(){ ui.hkTransport = this.value; });
+  if ($('btnOpenShipDialog')) $('btnOpenShipDialog').addEventListener('click', openShipDialog);
+  if ($('btnClearSel')) $('btnClearSel').addEventListener('click', function(){ ui.hkSelected = {}; renderHaikuai(); });
+
   var sEl = $('hkSearch');
   sEl.addEventListener('input', function(){
     ui.hkQuery = sEl.value;
@@ -1041,11 +1210,39 @@ function renderHaikuai(){
     var ns = $('hkSearch');
     if (ns){ ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
   });
-  el.querySelectorAll('.cpill').forEach(function(b){
+  el.querySelectorAll('[data-shf]').forEach(function(b){
+    b.addEventListener('click', function(){
+      ui.hkShipFilter = b.getAttribute('data-shf');
+      ui.hkPage = 1;
+      renderHaikuai();
+    });
+  });
+  el.querySelectorAll('.cpill[data-cat]').forEach(function(b){
     b.addEventListener('click', function(){
       ui.hkCat = b.getAttribute('data-cat');
       ui.hkPage = 1;
       renderHaikuai();
+    });
+  });
+  el.querySelectorAll('[data-hk-sel]').forEach(function(cb){
+    cb.addEventListener('change', function(){
+      var id = cb.getAttribute('data-hk-sel');
+      if (cb.checked) ui.hkSelected[id] = true;
+      else delete ui.hkSelected[id];
+      renderHaikuai();
+    });
+  });
+  el.querySelectorAll('[data-hk-ship]').forEach(function(cb){
+    cb.addEventListener('change', function(){
+      var id = cb.getAttribute('data-hk-ship');
+      var r = DATA.haikuai.find(function(x){ return x.id === id; });
+      if (!r) return;
+      r.shipped = cb.checked;
+      if (cb.checked && !r.shipDate) r.shipDate = todayISO().replace(/-/g, '/');
+      if (!cb.checked) r.shipDate = '';
+      saveData();
+      renderHaikuai();
+      toast(cb.checked ? '已標記為「已發貨」（變色）' : '已改回「未發貨」');
     });
   });
   if ($('hkPrev')) $('hkPrev').addEventListener('click', function(){ if (ui.hkPage > 1){ ui.hkPage--; renderHaikuai(); window.scrollTo(0,0); } });
@@ -1056,7 +1253,6 @@ function renderHaikuai(){
       var id = b.getAttribute('data-hk-copy');
       var r = DATA.haikuai.find(function(x){ return x.id === id; });
       if (!r) return;
-      // A=匯率, B=運台, C=分類, D=運單號, E=商品, F=RMB, G=數量, H=總重 (I/J left blank for Excel formulas)
       var tsv = [r.rate, r.shipRate, r.cat, r.tracking, r.item, r.rmb, r.qty, r.weight].join('\t');
       copyText(tsv, '已複製 A–H 欄！可直接貼進 Excel（I/J 欄公式會自動重算）');
     });
@@ -1072,6 +1268,7 @@ function renderHaikuai(){
       if (!confirm('確定要刪除此筆海快紀錄？')) return;
       var id = b.getAttribute('data-hk-del');
       DATA.haikuai = DATA.haikuai.filter(function(x){ return x.id !== id; });
+      delete ui.hkSelected[id];
       saveData();
       renderHaikuai();
       toast('已刪除');
