@@ -284,7 +284,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.2</span>
+          <span class="ver-badge" id="verTop">v4.3</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -346,7 +346,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.2</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v4.3</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -373,7 +373,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.2';
+var APP_VERSION = 'v4.3';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -751,6 +751,9 @@ function parseWorkbook(wb, filename, extras){
   var next = emptyData();
   next.sourceName = filename || '已匯入 Excel';
   next.updatedAt = nowStamp();
+  // Preserve local user settings across Excel re-imports
+  next.shipCredit = num(DATA.shipCredit);
+  next.alipayAccount = DATA.alipayAccount || '';
   var cntReceived = 0, cntTransit = 0, cntNotes = 0;
 
   // 1. 海快
@@ -892,6 +895,11 @@ function parseWorkbook(wb, filename, extras){
   DATA = next;
   saveData();
   ui.hkPage = 1;
+  ui.hkShipFilter = 'all';
+  ui.hkCat = '__ALL__';
+  ui.hkQuery = '';
+  ui.hkSelected = {};
+  ui.z2Selected = {};
   renderAll();
   toast('已唯讀匯入：' + filename + '（海快 ' + DATA.haikuai.length + ' 筆｜已到台 ' + cntReceived + '｜已發未到 ' + cntTransit + (cntNotes ? '｜註記 ' + cntNotes : '') + '）');
 }
@@ -2797,7 +2805,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.2').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.3').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
