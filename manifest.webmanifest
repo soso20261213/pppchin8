@@ -4,10 +4,10 @@
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f6f2e8",
-  "theme_color": "#235fa4",
+  "theme_color": "#008cb4",
   "icons": [
     {
-      "src": "icons/icon.svg",
+      "src": "icons/icon.svg?v=1.2",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
