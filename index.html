@@ -246,7 +246,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v2.6</span>
+          <span class="ver-badge" id="verTop">v2.7</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -307,7 +307,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v2.6</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v2.7</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -334,7 +334,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v2.6';
+var APP_VERSION = 'v2.7';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2052,25 +2052,62 @@ function renderCalculators(){
   updateAllCalc();
 }
 
+function openAddressModal(editIdx){
+  var isEd = (editIdx !== null && editIdx !== undefined && editIdx >= 0);
+  var cur = isEd && DATA.addresses[editIdx] ? DATA.addresses[editIdx].text : '';
+  openModal(isEd ? '編輯收貨地址' : '新增收貨地址',
+    '<div class="field"><label>收貨地址內容（僅存於您的本機瀏覽器）</label><textarea id="mAddrText" class="msg-box" style="min-height:110px" placeholder="請輸入地址、收件人、身分證、電話等資訊">' + esc(cur) + '</textarea></div>',
+    function(){
+      var txt = ($('mAddrText').value || '').trim();
+      if (!txt){ toast('請輸入收貨地址'); return; }
+      if (isEd){
+        DATA.addresses[editIdx].text = txt;
+      } else {
+        DATA.addresses.push({ text: txt });
+        DATA.hasData = true;
+      }
+      DATA.updatedAt = nowStamp();
+      saveData();
+      closeModal();
+      renderAddresses();
+      toast(isEd ? '已更新收貨地址' : '已新增收貨地址');
+    });
+}
+
 function renderAddresses(){
   var el = $('view-address');
   if (!DATA.addresses.length){
-    renderEmptyBox(el, '收貨地址', '為保護隱私，本程式不內建任何地址與身分證號。請匯入您的 Excel 後在此檢視並一鍵複製。');
+    el.innerHTML =
+      '<div class="card empty">' +
+      '<h3>收貨地址</h3>' +
+      '<p>為保護隱私，本程式不內建任何地址與身分證號。您可以匯入 Excel，或直接點下方「+ 新增地址」建立（僅存本機）。</p>' +
+      '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' +
+        '<button type="button" class="btn btn-primary" id="btnAddAddrEmpty">+ 新增地址</button>' +
+        '<button type="button" class="btn" onclick="document.getElementById(\'fileImportXlsx\').click()">匯入 Excel (.xlsx)</button>' +
+      '</div></div>';
+    $('btnAddAddrEmpty').addEventListener('click', function(){ openAddressModal(null); });
     return;
   }
   var q = (ui.addrQuery || '').trim().toLowerCase();
-  var list = DATA.addresses.filter(function(a){ return !q || a.text.toLowerCase().indexOf(q) > -1; });
+  var list = DATA.addresses.map(function(a, i){ return { text: a.text, idx: i }; })
+    .filter(function(a){ return !q || a.text.toLowerCase().indexOf(q) > -1; });
   el.innerHTML =
     '<div class="card">' +
-      '<div class="card-head"><h3 class="card-title">收貨地址（共 ' + list.length + ' 筆）</h3><span class="card-sub">僅存於本機瀏覽器</span></div>' +
+      '<div class="card-head"><div><h3 class="card-title">收貨地址（共 ' + list.length + ' 筆）</h3><span class="card-sub">僅存於本機瀏覽器，編輯後會同步套用至發貨通知</span></div>' +
+      '<button type="button" class="btn btn-primary btn-sm no-print" id="btnAddAddr">+ 新增地址</button></div>' +
       '<div class="filters no-print"><input type="search" class="search" id="addrSearch" placeholder="搜尋地址或姓名..." value="' + esc(ui.addrQuery) + '"></div>' +
       '<div class="addr-grid">' +
-      list.map(function(a, i){
+      list.map(function(a){
         return '<div class="addr-card"><p class="addr-text">' + esc(a.text) + '</p>' +
-          '<button type="button" class="btn btn-primary btn-sm no-print" data-acopy="' + i + '">複製地址</button></div>';
+          '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
+            '<button type="button" class="btn btn-primary btn-sm" data-acopy="' + a.idx + '">複製地址</button>' +
+            '<button type="button" class="btn btn-sm" data-aedit="' + a.idx + '">改</button>' +
+            '<button type="button" class="btn btn-sm btn-warn" data-adel="' + a.idx + '">刪</button>' +
+          '</div></div>';
       }).join('') +
       '</div>' +
     '</div>';
+  $('btnAddAddr').addEventListener('click', function(){ openAddressModal(null); });
   var s = $('addrSearch');
   s.addEventListener('input', function(){
     ui.addrQuery = s.value; renderAddresses();
@@ -2079,7 +2116,23 @@ function renderAddresses(){
   el.querySelectorAll('[data-acopy]').forEach(function(b){
     b.addEventListener('click', function(){
       var idx = parseInt(b.getAttribute('data-acopy'), 10);
-      if (list[idx]) copyText(list[idx].text, '已複製地址');
+      if (DATA.addresses[idx]) copyText(DATA.addresses[idx].text, '已複製地址');
+    });
+  });
+  el.querySelectorAll('[data-aedit]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var idx = parseInt(b.getAttribute('data-aedit'), 10);
+      openAddressModal(idx);
+    });
+  });
+  el.querySelectorAll('[data-adel]').forEach(function(b){
+    b.addEventListener('click', function(){
+      if (!confirm('確定要刪除此筆收貨地址？')) return;
+      var idx = parseInt(b.getAttribute('data-adel'), 10);
+      DATA.addresses.splice(idx, 1);
+      saveData();
+      renderAddresses();
+      toast('已刪除地址');
     });
   });
 }
