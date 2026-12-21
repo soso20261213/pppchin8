@@ -272,7 +272,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v3.2</span>
+          <span class="ver-badge" id="verTop">v3.3</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -334,7 +334,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v3.2</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v3.3</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -361,7 +361,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v3.2';
+var APP_VERSION = 'v3.3';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1983,13 +1983,181 @@ function renderZhu2Into(body, rerender){
         '<div class="bill-chip ' + (isCredit ? 'bc-credit' : 'bc-net') + '"><div class="bc-l">' + netLabel + '</div><div class="bc-v">' + fmtInt(netAbs) + '</div></div>' +
       '</div>' +
       '<div class="bill-list">' + visualRowsHtml + '</div>' +
-      '<div class="field"><label>純文字預覽（含色標，複製後貼到 LINE 也很清楚）</label><textarea id="z2BillTxt" class="msg-box" style="min-height:130px">' + esc(msg) + '</textarea></div>';
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
+        '<button type="button" class="btn btn-primary btn-sm" id="btnBillCopyImg">複製精美圖片（直接貼 LINE）</button>' +
+        '<button type="button" class="btn btn-sm" id="btnBillDlImg">下載圖片 (.png)</button>' +
+        '<button type="button" class="btn btn-sm" id="btnBillPrintFromModal">列印勾選</button>' +
+      '</div>' +
+      '<div class="field"><label>純文字預覽（含色標，可修改後複製文字）</label><textarea id="z2BillTxt" class="msg-box" style="min-height:110px">' + esc(msg) + '</textarea></div>';
 
     openModal('朱二請款確認（共 ' + selRows.length + ' 筆）', bodyHtml, function(){
-      copyText($('z2BillTxt').value, '已複製朱二請款訊息！');
+      copyText($('z2BillTxt').value, '已複製朱二請款文字！');
       closeModal();
     });
-    $('modalSave').textContent = '複製訊息';
+    $('modalSave').textContent = '複製文字';
+
+    function renderBillCanvas(){
+      var dpr = 2;
+      var W = 720;
+      var pad = 20;
+      var colHeadH = 38;
+      var rowH = 38;
+      var sumH = 54;
+      var H = pad + colHeadH + selRows.length * rowH + sumH + pad;
+      var canvas = document.createElement('canvas');
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      var ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      // Clean white background (PDF-like, no page header)
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = '#dfd6c6';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+
+      var xDate = pad + 14;
+      var xName = pad + 122;
+      var xQty = pad + 420;
+      var xInc = pad + 535;
+      var xExp = W - pad - 16;
+
+      // Table column header
+      var y = pad;
+      ctx.fillStyle = '#faeadd';
+      ctx.fillRect(pad + 1, y + 1, W - pad * 2 - 2, colHeadH - 1);
+      ctx.font = '700 13.5px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+      ctx.fillStyle = '#462d1b';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText('發貨日', xDate, y + colHeadH / 2);
+      ctx.fillText('明細', xName, y + colHeadH / 2);
+      ctx.textAlign = 'right';
+      ctx.fillText('數量', xQty, y + colHeadH / 2);
+      ctx.fillText('入帳', xInc, y + colHeadH / 2);
+      ctx.fillText('支出', xExp, y + colHeadH / 2);
+
+      y += colHeadH;
+      selRows.forEach(function(obj, idx){
+        var r = obj.row;
+        var hasExp = num(r.expense) > 0;
+        var hasInc = num(r.income) > 0;
+        var isIncOnly = hasInc && !hasExp;
+
+        ctx.fillStyle = isIncOnly ? '#f2fbf6' : (idx % 2 === 1 ? '#fffaf4' : '#ffffff');
+        ctx.fillRect(pad + 1, y, W - pad * 2 - 2, rowH);
+        // Color accent strip on left
+        ctx.fillStyle = isIncOnly ? '#228658' : '#c93b2b';
+        ctx.fillRect(pad + 1, y + 2, 4, rowH - 4);
+
+        // Row bottom divider
+        ctx.strokeStyle = '#efe5d8';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad + 1, y + rowH);
+        ctx.lineTo(W - pad - 1, y + rowH);
+        ctx.stroke();
+
+        var cy = y + rowH / 2;
+        ctx.font = '500 13px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#7a6758';
+        ctx.fillText(r.shipDate || '—', xDate, cy);
+
+        ctx.fillStyle = '#3d2a1c';
+        ctx.font = '700 13.5px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+        var itemTxt = String(r.item || '');
+        if (itemTxt.length > 18) itemTxt = itemTxt.slice(0, 17) + '…';
+        ctx.fillText(itemTxt, xName, cy);
+
+        ctx.textAlign = 'right';
+        ctx.font = '500 13px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+        ctx.fillStyle = '#4a3a2c';
+        ctx.fillText((r.qty !== '' && num(r.qty) > 0) ? fmtDec(r.qty, 0) : '', xQty, cy);
+
+        ctx.font = '700 13.5px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+        if (hasInc){
+          ctx.fillStyle = '#1c6b47';
+          ctx.fillText('+' + fmtInt(r.income), xInc, cy);
+        }
+        if (hasExp){
+          ctx.fillStyle = '#a82216';
+          ctx.fillText(fmtInt(r.expense), xExp, cy);
+        }
+        y += rowH;
+      });
+
+      // Summary bar
+      ctx.fillStyle = isCredit ? '#e6f4f7' : '#fff0d9';
+      ctx.fillRect(pad + 1, y, W - pad * 2 - 2, sumH - 1);
+      ctx.strokeStyle = isCredit ? '#93ccd8' : '#e5b869';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(pad + 1, y);
+      ctx.lineTo(W - pad - 1, y);
+      ctx.stroke();
+
+      var sy = y + sumH / 2;
+      ctx.textAlign = 'left';
+      ctx.font = '700 13.5px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+      ctx.fillStyle = '#9e2418';
+      ctx.fillText('支出合計：' + fmtInt(selOut), xDate, sy);
+      ctx.fillStyle = '#1c6b47';
+      ctx.fillText('入帳合計：' + fmtInt(selIn), pad + 215, sy);
+      ctx.textAlign = 'right';
+      ctx.font = '800 16px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+      ctx.fillStyle = isCredit ? '#145b6b' : '#8c4b05';
+      ctx.fillText(netLabel + '：' + fmtInt(netAbs) + ' 元', xExp, sy);
+
+      return canvas;
+    }
+
+    $('btnBillCopyImg').addEventListener('click', function(){
+      var canvas = renderBillCanvas();
+      canvas.toBlob(function(blob){
+        if (!blob){ toast('產生圖片失敗'); return; }
+        if (navigator.clipboard && window.ClipboardItem){
+          navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(function(){
+            toast('已複製精美圖片！可直接貼到 LINE 給朱二');
+          }).catch(function(){
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = '朱二請款_' + todayISO().replace(/-/g,'') + '.png';
+            a.click();
+            setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+            toast('瀏覽器不支援直接複製圖片，已自動為您下載 PNG');
+          });
+        } else {
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = '朱二請款_' + todayISO().replace(/-/g,'') + '.png';
+          a.click();
+          setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+          toast('已下載請款圖片 PNG');
+        }
+      }, 'image/png');
+    });
+
+    $('btnBillDlImg').addEventListener('click', function(){
+      var canvas = renderBillCanvas();
+      canvas.toBlob(function(blob){
+        if (!blob) return;
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = '朱二請款_' + todayISO().replace(/-/g,'') + '.png';
+        a.click();
+        setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+        toast('已下載請款圖片 PNG');
+      }, 'image/png');
+    });
+
+    $('btnBillPrintFromModal').addEventListener('click', function(){
+      closeModal();
+      document.body.classList.add('printing-z2-sel');
+      window.print();
+      setTimeout(function(){ document.body.classList.remove('printing-z2-sel'); }, 600);
+    });
   });
   function openZhu2Modal(editRec){
     var isEd = !!editRec;
@@ -2466,7 +2634,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=3.2').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=3.3').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
