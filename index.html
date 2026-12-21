@@ -1,0 +1,1601 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+<meta name="googlebot" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#2c6e58">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="海快帳務">
+<title>海快帳務・pppchin8</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="apple-touch-icon" href="icons/icon.svg">
+<style>
+:root{
+  --bg:#f6f2e8;
+  --card:#fffdf8;
+  --tray:#f4ede0;
+  --border:#dfd6c6;
+  --border-strong:#cbbda6;
+  --ink:#3d352d;
+  --muted:#756a5e;
+  --accent:#2c6e58;
+  --accent-dark:#1f5241;
+  --accent-soft:#e6f2ed;
+  --warn:#9e3720;
+  --warn-soft:#fdf0ec;
+  --gold:#b57b1b;
+  --gold-soft:#fdf5e3;
+  --radius:14px;
+  --shadow:0 2px 10px rgba(61,53,45,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,-apple-system,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+a{color:var(--accent)}
+
+/* Password Gate */
+#xian-gate{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px}
+#xian-gate.hidden{display:none}
+.gate-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:30px 26px;width:100%;max-width:340px;text-align:center;box-shadow:0 12px 36px rgba(61,53,45,.12)}
+.gate-logo{width:64px;height:64px;border-radius:16px;background:var(--accent);color:var(--card);font-size:34px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;margin-bottom:14px;box-shadow:0 4px 12px rgba(44,110,88,.28)}
+.gate-title{font-size:20px;font-weight:800;margin:0 0 6px}
+.gate-sub{font-size:13px;color:var(--muted);margin:0 0 18px}
+.gate-input{width:100%;padding:12px 14px;border:1.5px solid var(--border-strong);border-radius:12px;background:#fff;text-align:center;font-size:18px;letter-spacing:6px;outline:none}
+.gate-input:focus{border-color:var(--accent)}
+.gate-btn{margin-top:12px;width:100%;padding:12px;border:none;border-radius:12px;background:var(--accent);color:#fffdf8;font-weight:700;font-size:15px;cursor:pointer}
+.gate-btn:hover{background:var(--accent-dark)}
+.gate-err{color:var(--warn);font-size:12.5px;min-height:18px;margin-top:8px}
+
+/* Layout */
+.wrap{max-width:1280px;margin:0 auto;padding:14px 14px 70px}
+.topbar{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;box-shadow:var(--shadow);margin-bottom:12px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-icon{width:44px;height:44px;border-radius:12px;background:var(--accent);color:#fffdf8;font-size:24px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.brand-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.brand-title h1{margin:0;font-size:20px;font-weight:800;letter-spacing:.5px}
+.ver-badge{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-dark);font-size:11.5px;font-weight:700;border:1px solid #b9dacd}
+.brand-meta{font-size:12px;color:var(--muted);margin-top:2px}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{padding:7px 12px;border-radius:10px;border:1px solid var(--border-strong);background:var(--card);color:var(--ink);font-size:12.5px;font-weight:700;cursor:pointer;transition:.15s;white-space:nowrap}
+.btn:hover{background:var(--tray)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fffdf8}
+.btn-primary:hover{background:var(--accent-dark)}
+.btn-warn{background:var(--warn-soft);border-color:#e5b8ac;color:var(--warn)}
+.btn-warn:hover{background:#f9dfd7}
+.btn-sm{padding:4px 9px;font-size:12px;border-radius:8px}
+.btn-ghost{background:transparent;border-color:var(--border)}
+
+/* Main Tabs */
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px;margin-bottom:8px;scrollbar-width:thin}
+.tab{flex-shrink:0;padding:8px 15px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-weight:700;font-size:13.5px;cursor:pointer;transition:.15s}
+.tab:hover{color:var(--ink);background:var(--tray)}
+.tab.active{background:var(--accent);border-color:var(--accent);color:#fffdf8}
+
+/* Subtabs */
+.subtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.subtab{padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:var(--tray);color:var(--ink);font-size:12.5px;font-weight:700;cursor:pointer}
+.subtab.active{background:#3d352d;border-color:#3d352d;color:#fffdf8}
+
+/* Cards & Grids */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-bottom:12px;box-shadow:var(--shadow)}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.card-title{margin:0;font-size:15.5px;font-weight:800;display:flex;align-items:center;gap:8px}
+.card-sub{font-size:12px;color:var(--muted)}
+
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow)}
+.kpi-label{font-size:12px;color:var(--muted);font-weight:600}
+.kpi-val{font-size:22px;font-weight:800;margin:4px 0 2px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.kpi-val.pos{color:var(--accent)}
+.kpi-val.neg{color:var(--warn)}
+.kpi-note{font-size:11.5px;color:var(--muted)}
+
+.sheet-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.sheet-pill{background:var(--tray);border:1px solid var(--border);border-radius:12px;padding:10px 12px;cursor:pointer;transition:.15s;text-align:left}
+.sheet-pill:hover{border-color:var(--accent);background:var(--accent-soft)}
+.sheet-pill .s-name{font-size:13.5px;font-weight:800;margin-bottom:2px}
+.sheet-pill .s-cnt{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* Filter Bar */
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.search{flex:1;min-width:180px;max-width:340px;padding:7px 12px;border-radius:10px;border:1px solid var(--border-strong);background:#fff;outline:none;font-size:13px}
+.search:focus{border-color:var(--accent)}
+.pill-row{display:flex;flex-wrap:wrap;gap:5px}
+.cpill{padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--tray);font-size:12px;font-weight:700;cursor:pointer}
+.cpill.active{background:var(--accent);border-color:var(--accent);color:#fffdf8}
+
+/* Tables */
+.tbl-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border);border-radius:10px;background:#fff}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th,td{padding:7px 9px;border-bottom:1px solid #ece5d8;text-align:left;vertical-align:middle}
+th{background:var(--tray);font-weight:800;color:var(--ink);white-space:nowrap;position:sticky;top:0;z-index:1}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.ctr,th.ctr{text-align:center}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#faf6ee}
+tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(--border-strong)}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
+.tag{display:inline-block;padding:1px 7px;border-radius:999px;background:var(--tray);border:1px solid var(--border);font-size:11px;font-weight:700}
+.tag-g{background:var(--accent-soft);border-color:#b9dacd;color:var(--accent-dark)}
+.tag-r{background:var(--warn-soft);border-color:#e5b8ac;color:var(--warn)}
+
+/* Pagination */
+.pager{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+
+/* Empty state */
+.empty{text-align:center;padding:34px 16px;color:var(--muted)}
+.empty h3{margin:0 0 6px;color:var(--ink);font-size:16px}
+.empty p{margin:0 0 14px;font-size:13px}
+
+/* Calculators */
+.calc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px}
+.form-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 10px}
+.field{display:flex;flex-direction:column;gap:3px}
+.field.full{grid-column:1/-1}
+.field label{font-size:11.5px;font-weight:700;color:var(--muted)}
+.field input,.field select,.field textarea{padding:7px 10px;border:1px solid var(--border-strong);border-radius:9px;background:#fff;outline:none;font-size:13px}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent)}
+.calc-out{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--accent-soft);border:1px solid #b9dacd;display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.calc-out .co-label{font-size:11px;color:var(--accent-dark);font-weight:700}
+.calc-out .co-val{font-size:17px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* Address Cards */
+.addr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.addr-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.addr-text{font-size:13px;white-space:pre-wrap;word-break:break-word;margin:0}
+
+/* Bank Grid */
+.bank-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;margin-bottom:12px}
+.bank-box{background:var(--tray);border:1px solid var(--border);border-radius:10px;padding:9px 11px}
+.bank-box .b-name{font-size:12px;color:var(--muted);font-weight:700}
+.bank-box .b-val{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}
+
+/* Modal */
+.modal-bg{position:fixed;inset:0;z-index:9000;background:rgba(40,34,28,.45);display:none;align-items:center;justify-content:center;padding:16px}
+.modal-bg.open{display:flex}
+.modal{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px;width:100%;max-width:520px;max-height:92vh;overflow-y:auto;box-shadow:0 16px 40px rgba(0,0,0,.22)}
+.modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.modal-head h3{margin:0;font-size:16px;font-weight:800}
+.modal-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+
+/* Lock FAB & Toast */
+#btnLockFab{position:fixed;right:14px;bottom:14px;z-index:8000;padding:7px 13px;border-radius:999px;border:1px solid var(--border-strong);background:var(--card);color:var(--muted);font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.1)}
+#btnLockFab:hover{color:var(--ink);background:var(--tray)}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);z-index:9999;background:#3d352d;color:#fffdf8;padding:9px 16px;border-radius:999px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:.2s;max-width:92vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+.footer{margin-top:20px;text-align:center;font-size:12px;color:var(--muted);padding:10px 0}
+.footer .hint{margin-top:4px;font-size:11.5px}
+.banner-tip{background:var(--gold-soft);border:1px solid #e7d19f;border-radius:10px;padding:8px 12px;font-size:12.5px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+
+/* Two-col helper */
+.split-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+
+.hidden{display:none!important}
+.view{display:none}
+.view.active{display:block}
+
+/* Responsive */
+@media (max-width:760px){
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .wrap{padding:10px 10px 76px}
+  .topbar{padding:10px 12px}
+  .kpi-val{font-size:18px}
+  .form-grid{grid-template-columns:1fr}
+  .field.full{grid-column:auto}
+}
+
+/* Print */
+@page{size:A4 portrait;margin:10mm}
+@media print{
+  body{background:#fff;color:#000}
+  #xian-gate,#btnLockFab,#toast,.toolbar,.tabs,.subtabs,.filters,.pager,.no-print,.modal-bg,.banner-tip{display:none!important}
+  .wrap{max-width:none;padding:0}
+  .card,.kpi,.topbar{box-shadow:none;border-color:#ccc;break-inside:auto;page-break-inside:auto}
+  .kpis{grid-template-columns:repeat(4,1fr)!important}
+  .tbl-wrap{overflow:visible!important;border-color:#ccc}
+  table{display:table!important;font-size:10px;line-height:1.3}
+  thead{display:table-header-group}
+  tr{break-inside:avoid;page-break-inside:avoid}
+}
+</style>
+<script src="vendor/xlsx.full.min.js"></script>
+</head>
+<body>
+
+<!-- Shared Password Gate -->
+<div id="xian-gate">
+  <div class="gate-card">
+    <div class="gate-logo">海</div>
+    <h2 class="gate-title">海快帳務</h2>
+    <p class="gate-sub">請輸入密碼解鎖（本機裝置會記住）</p>
+    <input id="gateInput" class="gate-input" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••">
+    <button id="gateBtn" class="gate-btn" type="button">解鎖進入</button>
+    <div id="gateErr" class="gate-err"></div>
+  </div>
+</div>
+
+<div class="wrap">
+  <!-- Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">海</div>
+      <div>
+        <div class="brand-title">
+          <h1>海快帳務</h1>
+          <span class="ver-badge" id="verTop">v1.0</span>
+        </div>
+        <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
+      </div>
+    </div>
+    <div class="toolbar no-print">
+      <button type="button" class="btn btn-primary" id="btnOpenReadonly" style="display:none">開啟本機 Excel（唯讀）</button>
+      <label class="btn btn-primary" id="lblImportXlsx" style="cursor:pointer">匯入 Excel (.xlsx)<input type="file" id="fileImportXlsx" accept=".xlsx,.xls" hidden></label>
+      <button type="button" class="btn" id="btnExportXlsx" title="另存為純數值報表新檔，不會覆蓋您的原始公式 Excel">匯出最新 Excel</button>
+      <button type="button" class="btn" id="btnExportJson">匯出 JSON</button>
+      <label class="btn" style="cursor:pointer">匯入 JSON<input type="file" id="fileImportJson" accept=".json" hidden></label>
+      <button type="button" class="btn" id="btnPrint">列印</button>
+      <button type="button" class="btn btn-warn btn-sm" id="btnClearData">清空</button>
+    </div>
+  </header>
+
+  <!-- Main Tabs -->
+  <nav class="tabs no-print" id="mainTabs">
+    <button type="button" class="tab active" data-tab="overview">總覽</button>
+    <button type="button" class="tab" data-tab="haikuai">海快明細</button>
+    <button type="button" class="tab" data-tab="analysis">商品分析</button>
+    <button type="button" class="tab" data-tab="ledger">帳本管理</button>
+    <button type="button" class="tab" data-tab="calc">積材試算</button>
+    <button type="button" class="tab" data-tab="address">收貨地址</button>
+    <button type="button" class="tab" data-tab="others">其他工作表</button>
+  </nav>
+
+  <div id="copyBanner" class="banner-tip hidden no-print">
+    <span id="copyBannerText"></span>
+    <div style="display:flex;gap:6px">
+      <button type="button" class="btn btn-primary btn-sm" id="btnCopyBanner">複製貼回 Excel</button>
+      <button type="button" class="btn btn-sm" id="btnCloseBanner">關閉</button>
+    </div>
+  </div>
+
+  <!-- 1. Overview -->
+  <section class="view active" id="view-overview"></section>
+
+  <!-- 2. Haikuai -->
+  <section class="view" id="view-haikuai"></section>
+
+  <!-- 3. Product Analysis -->
+  <section class="view" id="view-analysis"></section>
+
+  <!-- 4. Ledger -->
+  <section class="view" id="view-ledger"></section>
+
+  <!-- 5. Calculators -->
+  <section class="view" id="view-calc"></section>
+
+  <!-- 6. Address -->
+  <section class="view" id="view-address"></section>
+
+  <!-- 7. Others -->
+  <section class="view" id="view-others"></section>
+
+  <footer class="footer">
+    <div>海快帳務 <span id="verFoot">v1.0</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
+  </footer>
+</div>
+
+<!-- Modal -->
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="modalTitle">新增</h3>
+      <button type="button" class="btn btn-sm" id="modalClose">關閉</button>
+    </div>
+    <div id="modalBody"></div>
+    <div class="modal-foot">
+      <button type="button" class="btn" id="modalCancel">取消</button>
+      <button type="button" class="btn btn-primary" id="modalSave">儲存</button>
+    </div>
+  </div>
+</div>
+
+<button type="button" id="btnLockFab" class="no-print">鎖定</button>
+<div id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+
+var APP_VERSION = 'v1.0';
+var STORE_KEY = 'pppchin8-data-v1';
+var GATE_KEY = 'xian-apps-gate-v1';
+var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
+
+var SHEET_NAMES = ['海快','地址','朱二存','朱二','商品分析','積材','批貨','朱一車貸','四結爸帳','媽帳','土地','整修','成本試算','九分耕作'];
+
+var DATA = emptyData();
+var ui = {
+  tab: 'overview',
+  hkQuery: '',
+  hkCat: '__ALL__',
+  hkPage: 1,
+  anQuery: '',
+  anCat: '__ALL__',
+  anSort: 'total',
+  ledgerSub: '朱二',
+  ledgerQuery: '',
+  otherSub: '批貨',
+  addrQuery: '',
+  lastCopyTsv: ''
+};
+var modalSaveFn = null;
+
+function emptyData(){
+  return {
+    hasData: false,
+    sourceName: '',
+    updatedAt: '',
+    haikuai: [],     // {id, rate, shipRate, cat, tracking, item, rmb, qty, weight, twdTotal, twdUnit, shipDate}
+    addresses: [],   // {text}
+    zhu2Save: [],    // {date, amount, cumTotal, note}
+    zhu2Summary: [], // {label, val}
+    banks: [],       // {name, val}
+    zhu2: [],        // {item, qty, income, expense, unitPrice, balance}
+    jicaiRaw: [],    // array of row arrays
+    pihuoRaw: [],    // array of row arrays
+    carLoanRaw: [],  // array of row arrays
+    dadLeft: [],     // {date, item, expense, income, debt}
+    dadRight: [],    // {label, val}
+    momLeft: [],     // {date, item, income, expense, balance}
+    momRight: [],    // {label, val}
+    landRaw: [],     // array of row arrays
+    renoRaw: [],     // array of row arrays
+    costRaw: [],     // array of row arrays
+    farmRaw: []      // array of row arrays
+  };
+}
+
+/* ---------- Utilities ---------- */
+function $(id){ return document.getElementById(id); }
+function esc(s){
+  return String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function num(v){
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  var n = parseFloat(String(v).replace(/[,$\s￥NT]/gi,''));
+  return isFinite(n) ? n : 0;
+}
+function hasVal(v){ return v !== null && v !== undefined && String(v).trim() !== ''; }
+function round2(v){ return Math.round(num(v) * 100) / 100; }
+function fmtInt(v){
+  var n = Math.round(num(v));
+  return n.toLocaleString('zh-TW');
+}
+function fmtDec(v, d){
+  if (d == null) d = 2;
+  var n = num(v);
+  return n.toLocaleString('zh-TW', { minimumFractionDigits: 0, maximumFractionDigits: d });
+}
+function todayISO(){
+  var d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function nowStamp(){
+  var d = new Date();
+  return d.getFullYear() + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + String(d.getDate()).padStart(2,'0')
+    + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+}
+function formatExcelDate(v){
+  if (v == null || v === '') return '';
+  if (typeof v === 'number' && v > 20000 && v < 80000){
+    var utc = Math.round((v - 25569) * 86400 * 1000);
+    var dt = new Date(utc);
+    return dt.getUTCFullYear() + '/' + String(dt.getUTCMonth()+1).padStart(2,'0') + '/' + String(dt.getUTCDate()).padStart(2,'0');
+  }
+  return String(v).trim();
+}
+function toast(msg){
+  var el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function(){ el.classList.remove('show'); }, 2400);
+}
+function copyText(text, label){
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){
+      toast(label || '已複製');
+    }).catch(function(){ fallbackCopy(text, label); });
+  } else {
+    fallbackCopy(text, label);
+  }
+}
+function fallbackCopy(text, label){
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); toast(label || '已複製'); }
+  catch(e){ toast('複製失敗，請手動選取'); }
+  document.body.removeChild(ta);
+}
+function showCopyBanner(text, tsv){
+  ui.lastCopyTsv = tsv;
+  $('copyBannerText').textContent = text;
+  $('copyBanner').classList.remove('hidden');
+}
+
+/* ---------- Storage ---------- */
+function saveData(){
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(DATA));
+  } catch(e){
+    toast('瀏覽器儲存空間不足，請匯出 JSON 備份');
+  }
+}
+function loadData(){
+  try {
+    var raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return;
+    var parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object'){
+      DATA = Object.assign(emptyData(), parsed);
+    }
+  } catch(e){}
+}
+
+/* ---------- Password Gate ---------- */
+async function sha256Hex(str){
+  if (window.crypto && crypto.subtle){
+    var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+    return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+  }
+  return '';
+}
+function initGate(){
+  var gate = $('xian-gate');
+  try {
+    if (localStorage.getItem(GATE_KEY) === GATE_HASH){
+      gate.classList.add('hidden');
+      return;
+    }
+  } catch(e){}
+  gate.classList.remove('hidden');
+  var input = $('gateInput');
+  var btn = $('gateBtn');
+  var err = $('gateErr');
+  async function tryUnlock(){
+    var v = (input.value || '').trim();
+    if (!v){ err.textContent = '請輸入密碼'; return; }
+    var h = await sha256Hex(v);
+    if (h === GATE_HASH){
+      try { localStorage.setItem(GATE_KEY, GATE_HASH); } catch(e){}
+      gate.classList.add('hidden');
+      input.value = '';
+      err.textContent = '';
+    } else {
+      err.textContent = '密碼錯誤，請再試一次';
+      input.select();
+    }
+  }
+  btn.addEventListener('click', tryUnlock);
+  input.addEventListener('keydown', function(e){ if (e.key === 'Enter') tryUnlock(); });
+  $('btnLockFab').addEventListener('click', function(){
+    try { localStorage.removeItem(GATE_KEY); } catch(e){}
+    gate.classList.remove('hidden');
+    input.value = '';
+    err.textContent = '';
+    input.focus();
+  });
+}
+
+/* ---------- Haikuai Formulas ---------- */
+function calcHaikuai(row){
+  var rate = num(row.rate);
+  var ship = num(row.shipRate);
+  var weight = num(row.weight);
+  var rmb = num(row.rmb);
+  var qty = num(row.qty);
+  var twdTotal = hasVal(row.twdTotal) ? num(row.twdTotal) : ((ship * weight) + rmb) * rate;
+  if (!twdTotal && (rate > 0 && (rmb > 0 || weight > 0))){
+    twdTotal = ((ship * weight) + rmb) * rate;
+  }
+  var twdUnit = (qty > 0) ? (twdTotal / qty) : 0;
+  return { twdTotal: round2(twdTotal), twdUnit: round2(twdUnit) };
+}
+function recalcHaikuaiRow(row){
+  var rate = num(row.rate);
+  var ship = num(row.shipRate);
+  var weight = num(row.weight);
+  var rmb = num(row.rmb);
+  var qty = num(row.qty);
+  row.twdTotal = round2(((ship * weight) + rmb) * rate);
+  row.twdUnit = qty > 0 ? round2(row.twdTotal / qty) : 0;
+}
+
+/* ---------- Excel Parser (Read-Only) ---------- */
+function sheetRows(wb, name){
+  var ws = wb.Sheets[name];
+  if (!ws) return [];
+  return XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
+}
+function trimEmptyRows(rows){
+  var out = [];
+  for (var i = 0; i < rows.length; i++){
+    var r = rows[i];
+    if (!Array.isArray(r)) continue;
+    var has = r.some(function(c){ return hasVal(c); });
+    if (has) out.push(r.slice(0, 18).map(function(c){
+      return (typeof c === 'number' && !isFinite(c)) ? '' : c;
+    }));
+  }
+  return out;
+}
+function parseWorkbook(wb, filename){
+  var next = emptyData();
+  next.sourceName = filename || '已匯入 Excel';
+  next.updatedAt = nowStamp();
+
+  // 1. 海快
+  var hk = sheetRows(wb, '海快');
+  for (var i = 1; i < hk.length; i++){
+    var r = hk[i];
+    if (!r) continue;
+    var item = String(r[4] || '').trim();
+    var tracking = String(r[3] || '').trim();
+    if (!item && !tracking && !hasVal(r[5]) && !hasVal(r[7])) continue;
+    var rec = {
+      id: 'hk_' + i + '_' + Math.random().toString(36).slice(2,6),
+      rate: num(r[0]),
+      shipRate: num(r[1]),
+      cat: String(r[2] == null ? '' : r[2]).trim(),
+      tracking: tracking,
+      item: item,
+      rmb: num(r[5]),
+      qty: num(r[6]),
+      weight: num(r[7]),
+      twdTotal: hasVal(r[8]) ? round2(r[8]) : round2(((num(r[1]) * num(r[7])) + num(r[5])) * num(r[0])),
+      twdUnit: hasVal(r[9]) ? round2(r[9]) : (num(r[6]) > 0 ? round2((hasVal(r[8]) ? num(r[8]) : ((num(r[1]) * num(r[7])) + num(r[5])) * num(r[0])) / num(r[6])) : 0),
+      shipDate: formatExcelDate(r[15])
+    };
+    next.haikuai.push(rec);
+  }
+
+  // 2. 地址
+  var ad = sheetRows(wb, '地址');
+  for (var a = 0; a < ad.length; a++){
+    var ar = ad[a];
+    if (!ar) continue;
+    var line = ar.filter(function(c){ return hasVal(c); }).map(function(c){ return String(c).trim(); }).join('｜');
+    if (line && line !== '收貨地址' && line !== '地址') next.addresses.push({ text: line });
+  }
+
+  // 3. 朱二存 (A-D + I-J summary + K-L banks)
+  var z2s = sheetRows(wb, '朱二存');
+  for (var s = 1; s < z2s.length; s++){
+    var sr = z2s[s];
+    if (!sr) continue;
+    if (hasVal(sr[0]) || hasVal(sr[1]) || hasVal(sr[3])){
+      next.zhu2Save.push({
+        date: formatExcelDate(sr[0]),
+        amount: num(sr[1]),
+        cumTotal: hasVal(sr[2]) ? round2(sr[2]) : 0,
+        note: String(sr[3] || '').trim()
+      });
+    }
+    if (hasVal(sr[8]) && hasVal(sr[9])){
+      next.zhu2Summary.push({ label: String(sr[8]).trim(), val: sr[9] });
+    }
+    if (hasVal(sr[10]) && (hasVal(sr[11]) || num(sr[11]) === 0)){
+      var bname = String(sr[10]).trim();
+      if (bname && bname !== '銀行' && bname !== '銀行餘額'){
+        next.banks.push({ name: bname, val: num(sr[11]) });
+      }
+    }
+  }
+
+  // 4. 朱二 (A-F)
+  var z2 = sheetRows(wb, '朱二');
+  for (var z = 1; z < z2.length; z++){
+    var zr = z2[z];
+    if (!zr) continue;
+    if (!hasVal(zr[0]) && !hasVal(zr[2]) && !hasVal(zr[3])) continue;
+    next.zhu2.push({
+      item: String(zr[0] || '').trim(),
+      qty: hasVal(zr[1]) ? num(zr[1]) : '',
+      income: num(zr[2]),
+      expense: num(zr[3]),
+      unitPrice: hasVal(zr[4]) ? round2(zr[4]) : (num(zr[1]) > 0 ? round2(num(zr[3]) / num(zr[1])) : 0),
+      balance: hasVal(zr[5]) ? round2(zr[5]) : 0
+    });
+  }
+
+  // 5. 四結爸帳 (A-E + J-K)
+  var dad = sheetRows(wb, '四結爸帳');
+  for (var d = 1; d < dad.length; d++){
+    var dr = dad[d];
+    if (!dr) continue;
+    if (hasVal(dr[0]) || hasVal(dr[1]) || hasVal(dr[2]) || hasVal(dr[3])){
+      next.dadLeft.push({
+        date: formatExcelDate(dr[0]),
+        item: String(dr[1] || '').trim(),
+        expense: num(dr[2]),
+        income: num(dr[3]),
+        debt: hasVal(dr[4]) ? round2(dr[4]) : 0
+      });
+    }
+    if (hasVal(dr[9]) || hasVal(dr[10])){
+      next.dadRight.push({ label: String(dr[9] || '').trim(), val: dr[10] });
+    }
+  }
+
+  // 6. 媽帳 (A-E + J-K)
+  var mom = sheetRows(wb, '媽帳');
+  for (var m = 1; m < mom.length; m++){
+    var mr = mom[m];
+    if (!mr) continue;
+    if (hasVal(mr[0]) || hasVal(mr[1]) || hasVal(mr[2]) || hasVal(mr[3])){
+      next.momLeft.push({
+        date: formatExcelDate(mr[0]),
+        item: String(mr[1] || '').trim(),
+        income: num(mr[2]),
+        expense: num(mr[3]),
+        balance: hasVal(mr[4]) ? round2(mr[4]) : 0
+      });
+    }
+    if (hasVal(mr[9]) || hasVal(mr[10])){
+      next.momRight.push({ label: String(mr[9] || '').trim(), val: mr[10] });
+    }
+  }
+
+  // Raw table sheets (preserved cleanly)
+  next.jicaiRaw = trimEmptyRows(sheetRows(wb, '積材'));
+  next.pihuoRaw = trimEmptyRows(sheetRows(wb, '批貨'));
+  next.carLoanRaw = trimEmptyRows(sheetRows(wb, '朱一車貸'));
+  next.landRaw = trimEmptyRows(sheetRows(wb, '土地'));
+  next.renoRaw = trimEmptyRows(sheetRows(wb, '整修'));
+  next.costRaw = trimEmptyRows(sheetRows(wb, '成本試算'));
+  next.farmRaw = trimEmptyRows(sheetRows(wb, '九分耕作'));
+
+  next.hasData = true;
+  DATA = next;
+  saveData();
+  ui.hkPage = 1;
+  renderAll();
+  toast('已唯讀匯入：' + filename + '（海快 ' + DATA.haikuai.length + ' 筆）');
+}
+
+function handleFile(file){
+  if (!file) return;
+  if (typeof XLSX === 'undefined'){
+    toast('Excel 解析元件未載入，請確認離線檔案完整');
+    return;
+  }
+  var reader = new FileReader();
+  reader.onload = function(e){
+    try {
+      var wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+      parseWorkbook(wb, file.name);
+    } catch(err){
+      toast('匯入失敗：' + (err.message || err));
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* ---------- Export Excel (Always New File) ---------- */
+function exportExcel(){
+  if (!DATA.hasData){ toast('目前沒有資料可匯出'); return; }
+  var wb = XLSX.utils.book_new();
+
+  // 海快
+  var hkAoA = [['匯率','運台','分類','運單號','商品','商品總價(RMB)','數量','總重(kg)','台幣總價含運','單件台幣價格','','','','','','發貨日']];
+  DATA.haikuai.forEach(function(r){
+    hkAoA.push([r.rate, r.shipRate, r.cat, r.tracking, r.item, r.rmb, r.qty, r.weight, r.twdTotal, r.twdUnit, '','','','','', r.shipDate]);
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(hkAoA), '海快');
+
+  // 地址
+  var adAoA = [['收貨地址']].concat(DATA.addresses.map(function(a){ return [a.text]; }));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(adAoA), '地址');
+
+  // 朱二存
+  var sAoA = [['日期','金額','累計總計','用途']];
+  var cum = 0;
+  DATA.zhu2Save.forEach(function(r){
+    cum += num(r.amount);
+    sAoA.push([r.date, r.amount, round2(cum), r.note]);
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sAoA), '朱二存');
+
+  // 朱二
+  var z2AoA = [['明細','數量','入帳','台幣支出','單價','餘額']];
+  var bal = 0;
+  DATA.zhu2.forEach(function(r){
+    bal += num(r.income) - num(r.expense);
+    z2AoA.push([r.item, r.qty, r.income, r.expense, r.unitPrice, round2(bal)]);
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(z2AoA), '朱二');
+
+  // 商品分析 (dynamic)
+  var agg = computeProductAnalysis(DATA.haikuai, '', '__ALL__', 'total');
+  var anAoA = [['商品','筆數','總數量','總重(kg)','台幣總價含運','平均單件台幣']];
+  agg.forEach(function(g){
+    anAoA.push([g.item, g.count, round2(g.qty), round2(g.weight), round2(g.total), round2(g.avgUnit)]);
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(anAoA), '商品分析');
+
+  // Raw preserved sheets
+  [['積材',DATA.jicaiRaw],['批貨',DATA.pihuoRaw],['朱一車貸',DATA.carLoanRaw],
+   ['土地',DATA.landRaw],['整修',DATA.renoRaw],['成本試算',DATA.costRaw],['九分耕作',DATA.farmRaw]]
+  .forEach(function(pair){
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pair[1].length ? pair[1] : [['（無資料）']]), pair[0]);
+  });
+
+  // 爸帳
+  var dAoA = [['日期','項目','支出金額','收入','合計欠款']];
+  DATA.dadLeft.forEach(function(r){ dAoA.push([r.date, r.item, r.expense, r.income, r.debt]); });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dAoA), '四結爸帳');
+
+  // 媽帳
+  var mAoA = [['日期','項目','收入','支出','餘額']];
+  DATA.momLeft.forEach(function(r){ mAoA.push([r.date, r.item, r.income, r.expense, r.balance]); });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(mAoA), '媽帳');
+
+  var fname = '海快帳務_匯出_' + todayISO().replace(/-/g,'') + '.xlsx';
+  XLSX.writeFile(wb, fname);
+  toast('已另存純數值報表新檔（' + fname + '），不會覆蓋原公式 Excel');
+}
+
+function exportJson(){
+  if (!DATA.hasData){ toast('目前沒有資料可匯出'); return; }
+  var blob = new Blob([JSON.stringify(DATA, null, 2)], { type: 'application/json;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '海快帳務_備份_' + todayISO().replace(/-/g,'') + '.json';
+  a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+  toast('已匯出 JSON 備份');
+}
+
+function importJson(file){
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(e){
+    try {
+      var parsed = JSON.parse(e.target.result);
+      DATA = Object.assign(emptyData(), parsed);
+      DATA.hasData = true;
+      DATA.updatedAt = nowStamp();
+      saveData();
+      renderAll();
+      toast('已匯入 JSON 備份');
+    } catch(err){
+      toast('JSON 格式錯誤');
+    }
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+/* ---------- Computations ---------- */
+function computeHaikuaiTotals(rows){
+  var totalTwd = 0, totalQty = 0, totalWeight = 0, totalRmb = 0;
+  for (var i = 0; i < rows.length; i++){
+    totalTwd += num(rows[i].twdTotal);
+    totalQty += num(rows[i].qty);
+    totalWeight += num(rows[i].weight);
+    totalRmb += num(rows[i].rmb);
+  }
+  return { count: rows.length, totalTwd: totalTwd, totalQty: totalQty, totalWeight: totalWeight, totalRmb: totalRmb };
+}
+function getHaikuaiCats(){
+  var map = {};
+  DATA.haikuai.forEach(function(r){
+    var k = r.cat || '(未分類)';
+    map[k] = (map[k] || 0) + 1;
+  });
+  return Object.keys(map).sort().map(function(k){ return { key: k, count: map[k] }; });
+}
+function computeProductAnalysis(rows, query, cat, sortBy){
+  var q = (query || '').trim().toLowerCase();
+  var gmap = {};
+  rows.forEach(function(r){
+    var ckey = r.cat || '(未分類)';
+    if (cat && cat !== '__ALL__' && ckey !== cat) return;
+    var name = r.item || '(未填商品)';
+    if (q && name.toLowerCase().indexOf(q) === -1) return;
+    if (!gmap[name]) gmap[name] = { item: name, count: 0, qty: 0, weight: 0, total: 0 };
+    gmap[name].count += 1;
+    gmap[name].qty += num(r.qty);
+    gmap[name].weight += num(r.weight);
+    gmap[name].total += num(r.twdTotal);
+  });
+  var list = Object.keys(gmap).map(function(k){
+    var g = gmap[k];
+    g.avgUnit = g.qty > 0 ? g.total / g.qty : 0;
+    return g;
+  });
+  list.sort(function(a, b){
+    if (sortBy === 'qty') return b.qty - a.qty;
+    if (sortBy === 'weight') return b.weight - a.weight;
+    if (sortBy === 'unit') return b.avgUnit - a.avgUnit;
+    return b.total - a.total;
+  });
+  return list;
+}
+
+/* ---------- Modal Helper ---------- */
+function openModal(title, html, onSave){
+  $('modalTitle').textContent = title;
+  $('modalBody').innerHTML = html;
+  modalSaveFn = onSave;
+  $('modalBg').classList.add('open');
+}
+function closeModal(){
+  $('modalBg').classList.remove('open');
+  modalSaveFn = null;
+}
+
+/* ---------- Render: Header & All ---------- */
+function updateHeaderStatus(){
+  $('verTop').textContent = APP_VERSION;
+  $('verFoot').textContent = APP_VERSION;
+  if (DATA.hasData){
+    $('dataStatus').textContent = '已匯入：' + DATA.sourceName + '（' + DATA.updatedAt + '）｜海快 ' + DATA.haikuai.length + ' 筆';
+  } else {
+    $('dataStatus').textContent = '尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）';
+  }
+}
+function renderEmptyBox(target, title, desc){
+  target.innerHTML =
+    '<div class="card empty">' +
+    '<h3>' + esc(title || '尚未匯入 Excel 資料') + '</h3>' +
+    '<p>' + esc(desc || '點上方「匯入 Excel (.xlsx)」或「開啟本機 Excel（唯讀）」載入您的活頁簿。所有資料僅存於本機，不會上傳。') + '</p>' +
+    '<button type="button" class="btn btn-primary" onclick="document.getElementById(\'fileImportXlsx\').click()">立即匯入 Excel (.xlsx)</button>' +
+    '</div>';
+}
+
+function renderOverview(){
+  var el = $('view-overview');
+  if (!DATA.hasData){
+    el.innerHTML =
+      '<div class="card empty">' +
+      '<h3>歡迎使用海快帳務（pppchin8）</h3>' +
+      '<p>本 APP 為安全空殼，不含任何預設個資或金額。請匯入您的 14 工作表 Excel，即可於手機／電腦離線檢視、分析與試算。</p>' +
+      '<button type="button" class="btn btn-primary" onclick="document.getElementById(\'fileImportXlsx\').click()">匯入 Excel (.xlsx)</button>' +
+      '</div>' +
+      '<div class="card"><div class="card-head"><h3 class="card-title">免匯入也能直接用</h3></div>' +
+      '<p class="card-sub" style="margin:0 0 10px">下方互動工具不需匯入檔案即可隨時試算：</p>' +
+      '<button type="button" class="btn btn-primary btn-sm" onclick="window.__goTab(\'calc\')">開啟積材 / 海快 / 成本試算機</button>' +
+      '</div>';
+    return;
+  }
+
+  var hkT = computeHaikuaiTotals(DATA.haikuai);
+  var z2In = 0, z2Out = 0;
+  DATA.zhu2.forEach(function(r){ z2In += num(r.income); z2Out += num(r.expense); });
+  var z2SaveTotal = 0;
+  DATA.zhu2Save.forEach(function(r){ z2SaveTotal += num(r.amount); });
+  var bankTotal = 0;
+  DATA.banks.forEach(function(b){ bankTotal += num(b.val); });
+
+  var pills = [
+    { name:'海快', cnt: DATA.haikuai.length + ' 筆', tab:'haikuai' },
+    { name:'商品分析', cnt: '即時彙總', tab:'analysis' },
+    { name:'朱二', cnt: DATA.zhu2.length + ' 筆', tab:'ledger', sub:'朱二' },
+    { name:'朱二存', cnt: DATA.zhu2Save.length + ' 筆', tab:'ledger', sub:'朱二存' },
+    { name:'朱一車貸', cnt: DATA.carLoanRaw.length + ' 列', tab:'ledger', sub:'朱一車貸' },
+    { name:'四結爸帳', cnt: DATA.dadLeft.length + ' 筆', tab:'ledger', sub:'四結爸帳' },
+    { name:'媽帳', cnt: DATA.momLeft.length + ' 筆', tab:'ledger', sub:'媽帳' },
+    { name:'積材試算', cnt: DATA.jicaiRaw.length + ' 列', tab:'calc' },
+    { name:'收貨地址', cnt: DATA.addresses.length + ' 筆', tab:'address' },
+    { name:'批貨', cnt: DATA.pihuoRaw.length + ' 列', tab:'others', osub:'批貨' },
+    { name:'土地', cnt: DATA.landRaw.length + ' 列', tab:'others', osub:'土地' },
+    { name:'整修', cnt: DATA.renoRaw.length + ' 列', tab:'others', osub:'整修' },
+    { name:'成本試算', cnt: DATA.costRaw.length + ' 列', tab:'calc' },
+    { name:'九分耕作', cnt: DATA.farmRaw.length + ' 列', tab:'others', osub:'九分耕作' }
+  ];
+
+  var html =
+    '<div class="kpis">' +
+      '<div class="kpi"><div class="kpi-label">海快總筆數</div><div class="kpi-val">' + fmtInt(hkT.count) + '</div><div class="kpi-note">總重 ' + fmtDec(hkT.totalWeight, 1) + ' kg</div></div>' +
+      '<div class="kpi"><div class="kpi-label">海快台幣總計（含運）</div><div class="kpi-val">' + fmtInt(hkT.totalTwd) + '</div><div class="kpi-note">商品 RMB ' + fmtDec(hkT.totalRmb, 1) + '｜共 ' + fmtDec(hkT.totalQty, 0) + ' 件</div></div>' +
+      '<div class="kpi"><div class="kpi-label">朱二存累計</div><div class="kpi-val pos">' + fmtInt(z2SaveTotal) + '</div><div class="kpi-note">共 ' + DATA.zhu2Save.length + ' 筆紀錄</div></div>' +
+      '<div class="kpi"><div class="kpi-label">朱二帳本餘額（計算）</div><div class="kpi-val ' + ((z2In - z2Out) >= 0 ? 'pos' : 'neg') + '">' + fmtInt(z2In - z2Out) + '</div><div class="kpi-note">銀行餘額加總：' + fmtInt(bankTotal) + '</div></div>' +
+    '</div>' +
+    '<div class="card">' +
+      '<div class="card-head"><h3 class="card-title">14 張工作表快速切換</h3><span class="card-sub">點任一卡片直接進入檢視</span></div>' +
+      '<div class="sheet-grid">' +
+      pills.map(function(p){
+        return '<button type="button" class="sheet-pill" data-jump="' + esc(p.tab) + '" data-sub="' + esc(p.sub || '') + '" data-osub="' + esc(p.osub || '') + '">' +
+          '<div class="s-name">' + esc(p.name) + '</div><div class="s-cnt">' + esc(p.cnt) + '</div></button>';
+      }).join('') +
+      '</div>' +
+    '</div>';
+
+  if (DATA.banks.length){
+    html += '<div class="card"><div class="card-head"><h3 class="card-title">銀行餘額摘要（來自朱二存）</h3><span class="card-sub">合計：' + fmtInt(bankTotal) + '</span></div>' +
+      '<div class="bank-grid">' +
+      DATA.banks.map(function(b){
+        return '<div class="bank-box"><div class="b-name">' + esc(b.name) + '</div><div class="b-val">' + fmtInt(b.val) + '</div></div>';
+      }).join('') +
+      '</div></div>';
+  }
+
+  el.innerHTML = html;
+  el.querySelectorAll('.sheet-pill').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var t = btn.getAttribute('data-jump');
+      var s = btn.getAttribute('data-sub');
+      var o = btn.getAttribute('data-osub');
+      if (s) ui.ledgerSub = s;
+      if (o) ui.otherSub = o;
+      switchTab(t);
+    });
+  });
+}
+
+function renderHaikuai(){
+  var el = $('view-haikuai');
+  if (!DATA.hasData && !DATA.haikuai.length){
+    renderEmptyBox(el, '海快明細', '尚未匯入 Excel，或直接點「+ 新增海快」開始記錄。');
+    el.querySelector('.empty').insertAdjacentHTML('beforeend',
+      ' <button type="button" class="btn btn-sm" id="btnAddHkEmpty" style="margin-left:6px">+ 新增海快</button>');
+    $('btnAddHkEmpty').addEventListener('click', function(){ openHaikuaiModal(null); });
+    return;
+  }
+
+  var cats = getHaikuaiCats();
+  var q = (ui.hkQuery || '').trim().toLowerCase();
+  var filtered = DATA.haikuai.filter(function(r){
+    var ck = r.cat || '(未分類)';
+    if (ui.hkCat !== '__ALL__' && ck !== ui.hkCat) return false;
+    if (!q) return true;
+    return (r.item || '').toLowerCase().indexOf(q) > -1 ||
+           (r.tracking || '').toLowerCase().indexOf(q) > -1 ||
+           (r.shipDate || '').toLowerCase().indexOf(q) > -1;
+  });
+
+  var totals = computeHaikuaiTotals(filtered);
+  var perPage = 100;
+  var totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+  if (ui.hkPage > totalPages) ui.hkPage = totalPages;
+  var start = (ui.hkPage - 1) * perPage;
+  var pageRows = filtered.slice(start, start + perPage);
+
+  var html =
+    '<div class="card">' +
+      '<div class="card-head">' +
+        '<div><h3 class="card-title">海快明細（共 ' + fmtInt(filtered.length) + ' 筆）</h3>' +
+        '<div class="card-sub">台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg</div></div>' +
+        '<button type="button" class="btn btn-primary btn-sm no-print" id="btnAddHk">+ 新增海快</button>' +
+      '</div>' +
+      '<div class="filters no-print">' +
+        '<input type="search" class="search" id="hkSearch" placeholder="搜尋商品、運單號、發貨日..." value="' + esc(ui.hkQuery) + '">' +
+        '<div class="pill-row">' +
+          '<button type="button" class="cpill ' + (ui.hkCat === '__ALL__' ? 'active' : '') + '" data-cat="__ALL__">全部 (' + DATA.haikuai.length + ')</button>' +
+          cats.map(function(c){
+            return '<button type="button" class="cpill ' + (ui.hkCat === c.key ? 'active' : '') + '" data-cat="' + esc(c.key) + '">' + esc(c.key) + ' (' + c.count + ')</button>';
+          }).join('') +
+        '</div>' +
+      '</div>' +
+      '<div class="tbl-wrap"><table><thead><tr>' +
+        '<th>發貨日</th><th>商品</th><th class="ctr">分類</th><th class="num">數量</th><th class="num">重(kg)</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print">操作</th>' +
+      '</tr></thead><tbody>' +
+      pageRows.map(function(r){
+        return '<tr>' +
+          '<td style="white-space:nowrap">' + esc(r.shipDate || '—') + '</td>' +
+          '<td><strong>' + esc(r.item || '—') + '</strong></td>' +
+          '<td class="ctr"><span class="tag">' + esc(r.cat || '—') + '</span></td>' +
+          '<td class="num">' + fmtDec(r.qty, 1) + '</td>' +
+          '<td class="num">' + fmtDec(r.weight, 2) + '</td>' +
+          '<td class="num">' + fmtDec(r.rmb, 2) + '</td>' +
+          '<td class="num"><strong>' + fmtInt(r.twdTotal) + '</strong></td>' +
+          '<td class="num">' + fmtDec(r.twdUnit, 1) + '</td>' +
+          '<td class="mono">' + esc(r.tracking || '—') + '</td>' +
+          '<td class="ctr no-print" style="white-space:nowrap">' +
+            '<button type="button" class="btn btn-sm" data-hk-copy="' + esc(r.id) + '" title="複製 A–H 欄貼回 Excel（I/J 欄留空交由公式自動計算）">複製貼回</button> ' +
+            '<button type="button" class="btn btn-sm" data-hk-edit="' + esc(r.id) + '">改</button> ' +
+            '<button type="button" class="btn btn-sm btn-warn" data-hk-del="' + esc(r.id) + '">刪</button>' +
+          '</td>' +
+        '</tr>';
+      }).join('') +
+      '</tbody></table></div>' +
+      (totalPages > 1 ?
+        '<div class="pager no-print">' +
+          '<button type="button" class="btn btn-sm" id="hkPrev" ' + (ui.hkPage <= 1 ? 'disabled' : '') + '>上一頁</button>' +
+          '<span>第 ' + ui.hkPage + ' / ' + totalPages + ' 頁（每頁 100 筆）</span>' +
+          '<button type="button" class="btn btn-sm" id="hkNext" ' + (ui.hkPage >= totalPages ? 'disabled' : '') + '>下一頁</button>' +
+        '</div>' : '') +
+    '</div>';
+
+  el.innerHTML = html;
+
+  $('btnAddHk').addEventListener('click', function(){ openHaikuaiModal(null); });
+  var sEl = $('hkSearch');
+  sEl.addEventListener('input', function(){
+    ui.hkQuery = sEl.value;
+    ui.hkPage = 1;
+    renderHaikuai();
+    var ns = $('hkSearch');
+    if (ns){ ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
+  });
+  el.querySelectorAll('.cpill').forEach(function(b){
+    b.addEventListener('click', function(){
+      ui.hkCat = b.getAttribute('data-cat');
+      ui.hkPage = 1;
+      renderHaikuai();
+    });
+  });
+  if ($('hkPrev')) $('hkPrev').addEventListener('click', function(){ if (ui.hkPage > 1){ ui.hkPage--; renderHaikuai(); window.scrollTo(0,0); } });
+  if ($('hkNext')) $('hkNext').addEventListener('click', function(){ if (ui.hkPage < totalPages){ ui.hkPage++; renderHaikuai(); window.scrollTo(0,0); } });
+
+  el.querySelectorAll('[data-hk-copy]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var id = b.getAttribute('data-hk-copy');
+      var r = DATA.haikuai.find(function(x){ return x.id === id; });
+      if (!r) return;
+      // A=匯率, B=運台, C=分類, D=運單號, E=商品, F=RMB, G=數量, H=總重 (I/J left blank for Excel formulas)
+      var tsv = [r.rate, r.shipRate, r.cat, r.tracking, r.item, r.rmb, r.qty, r.weight].join('\t');
+      copyText(tsv, '已複製 A–H 欄！可直接貼進 Excel（I/J 欄公式會自動重算）');
+    });
+  });
+  el.querySelectorAll('[data-hk-edit]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var r = DATA.haikuai.find(function(x){ return x.id === b.getAttribute('data-hk-edit'); });
+      if (r) openHaikuaiModal(r);
+    });
+  });
+  el.querySelectorAll('[data-hk-del]').forEach(function(b){
+    b.addEventListener('click', function(){
+      if (!confirm('確定要刪除此筆海快紀錄？')) return;
+      var id = b.getAttribute('data-hk-del');
+      DATA.haikuai = DATA.haikuai.filter(function(x){ return x.id !== id; });
+      saveData();
+      renderHaikuai();
+      toast('已刪除');
+    });
+  });
+}
+
+function openHaikuaiModal(rec){
+  var isEdit = !!rec;
+  var r = rec || { rate: 4.5, shipRate: 45, cat: '', tracking: '', item: '', rmb: '', qty: 1, weight: '', shipDate: todayISO() };
+  var body =
+    '<div class="form-grid">' +
+      '<div class="field full"><label>商品名稱 (E欄)</label><input id="mHkItem" value="' + esc(r.item) + '"></div>' +
+      '<div class="field"><label>匯率 (A欄)</label><input id="mHkRate" type="number" step="0.01" value="' + esc(r.rate) + '"></div>' +
+      '<div class="field"><label>運台單價 (B欄)</label><input id="mHkShip" type="number" step="0.1" value="' + esc(r.shipRate) + '"></div>' +
+      '<div class="field"><label>RMB 總價 (F欄)</label><input id="mHkRmb" type="number" step="0.01" value="' + esc(r.rmb) + '"></div>' +
+      '<div class="field"><label>總重量 kg (H欄)</label><input id="mHkWeight" type="number" step="0.01" value="' + esc(r.weight) + '"></div>' +
+      '<div class="field"><label>數量 (G欄)</label><input id="mHkQty" type="number" step="1" value="' + esc(r.qty) + '"></div>' +
+      '<div class="field"><label>分類 (C欄)</label><input id="mHkCat" placeholder="空白 / 1 / 2 / 4 / 5" value="' + esc(r.cat) + '"></div>' +
+      '<div class="field"><label>運單號 (D欄)</label><input id="mHkTrack" value="' + esc(r.tracking) + '"></div>' +
+      '<div class="field"><label>發貨日 (P欄)</label><input id="mHkDate" value="' + esc(r.shipDate) + '"></div>' +
+    '</div>' +
+    '<div class="calc-out" id="mHkPreview"></div>';
+
+  openModal(isEdit ? '編輯海快紀錄' : '新增海快紀錄', body, function(){
+    var item = ($('mHkItem').value || '').trim();
+    if (!item){ toast('請輸入商品名稱'); return; }
+    var target = isEdit ? rec : { id: 'hk_new_' + Date.now() };
+    target.rate = num($('mHkRate').value);
+    target.shipRate = num($('mHkShip').value);
+    target.rmb = num($('mHkRmb').value);
+    target.weight = num($('mHkWeight').value);
+    target.qty = num($('mHkQty').value);
+    target.cat = ($('mHkCat').value || '').trim();
+    target.tracking = ($('mHkTrack').value || '').trim();
+    target.item = item;
+    target.shipDate = ($('mHkDate').value || '').trim();
+    recalcHaikuaiRow(target);
+    if (!isEdit){
+      DATA.haikuai.unshift(target);
+      DATA.hasData = true;
+    }
+    DATA.updatedAt = nowStamp();
+    saveData();
+    closeModal();
+    renderAll();
+    var tsv = [target.rate, target.shipRate, target.cat, target.tracking, target.item, target.rmb, target.qty, target.weight].join('\t');
+    showCopyBanner('已儲存「' + target.item + '」（含運 ' + fmtInt(target.twdTotal) + ' 元）。可一鍵複製 A–H 欄貼回原 Excel，發貨日請貼 P 欄：' + (target.shipDate || '—'), tsv);
+    toast(isEdit ? '已更新海快紀錄' : '已新增海快紀錄');
+  });
+
+  function updatePrev(){
+    var tot = ((num($('mHkShip').value) * num($('mHkWeight').value)) + num($('mHkRmb').value)) * num($('mHkRate').value);
+    var q = num($('mHkQty').value);
+    var unit = q > 0 ? tot / q : 0;
+    $('mHkPreview').innerHTML =
+      '<div><div class="co-label">預估台幣總價含運 (I欄)</div><div class="co-val">' + fmtInt(tot) + '</div></div>' +
+      '<div><div class="co-label">預估單件台幣 (J欄)</div><div class="co-val">' + fmtDec(unit, 1) + '</div></div>';
+  }
+  ['mHkRate','mHkShip','mHkRmb','mHkWeight','mHkQty'].forEach(function(id){
+    $(id).addEventListener('input', updatePrev);
+  });
+  updatePrev();
+}
+
+function renderAnalysis(){
+  var el = $('view-analysis');
+  if (!DATA.haikuai.length){ renderEmptyBox(el, '商品分析', '匯入海快資料後將自動動態彙總各商品數量、總重、總金額與平均單價。'); return; }
+
+  var cats = getHaikuaiCats();
+  var list = computeProductAnalysis(DATA.haikuai, ui.anQuery, ui.anCat, ui.anSort);
+  var sumTwd = 0, sumQty = 0, sumW = 0;
+  list.forEach(function(g){ sumTwd += g.total; sumQty += g.qty; sumW += g.weight; });
+
+  el.innerHTML =
+    '<div class="card">' +
+      '<div class="card-head">' +
+        '<div><h3 class="card-title">商品分析（動態彙總，共 ' + fmtInt(list.length) + ' 種商品）</h3>' +
+        '<div class="card-sub">總金額：' + fmtInt(sumTwd) + '｜總數量：' + fmtDec(sumQty, 0) + '｜總重：' + fmtDec(sumW, 1) + ' kg</div></div>' +
+        '<select id="anSort" class="btn btn-sm no-print">' +
+          '<option value="total" ' + (ui.anSort==='total'?'selected':'') + '>依總金額排序</option>' +
+          '<option value="qty" ' + (ui.anSort==='qty'?'selected':'') + '>依總數量排序</option>' +
+          '<option value="weight" ' + (ui.anSort==='weight'?'selected':'') + '>依總重量排序</option>' +
+          '<option value="unit" ' + (ui.anSort==='unit'?'selected':'') + '>依平均單價排序</option>' +
+        '</select>' +
+      '</div>' +
+      '<div class="filters no-print">' +
+        '<input type="search" class="search" id="anSearch" placeholder="篩選商品名稱..." value="' + esc(ui.anQuery) + '">' +
+        '<div class="pill-row">' +
+          '<button type="button" class="cpill ' + (ui.anCat==='__ALL__'?'active':'') + '" data-acat="__ALL__">全部</button>' +
+          cats.map(function(c){
+            return '<button type="button" class="cpill ' + (ui.anCat===c.key?'active':'') + '" data-acat="' + esc(c.key) + '">' + esc(c.key) + '</button>';
+          }).join('') +
+        '</div>' +
+      '</div>' +
+      '<div class="tbl-wrap"><table><thead><tr>' +
+        '<th>商品名稱</th><th class="num">筆數</th><th class="num">總數量</th><th class="num">總重(kg)</th><th class="num">台幣總價含運</th><th class="num">平均單件台幣</th>' +
+      '</tr></thead><tbody>' +
+      list.slice(0, 400).map(function(g){
+        return '<tr><td><strong>' + esc(g.item) + '</strong></td>' +
+          '<td class="num">' + fmtInt(g.count) + '</td>' +
+          '<td class="num">' + fmtDec(g.qty, 0) + '</td>' +
+          '<td class="num">' + fmtDec(g.weight, 1) + '</td>' +
+          '<td class="num"><strong>' + fmtInt(g.total) + '</strong></td>' +
+          '<td class="num">' + fmtDec(g.avgUnit, 1) + '</td></tr>';
+      }).join('') +
+      '</tbody><tfoot><tr><td>合計（顯示前 ' + Math.min(400, list.length) + ' 種，加總全部 ' + list.length + ' 種）</td>' +
+        '<td class="num"></td><td class="num">' + fmtDec(sumQty, 0) + '</td><td class="num">' + fmtDec(sumW, 1) + '</td><td class="num">' + fmtInt(sumTwd) + '</td><td class="num"></td></tr></tfoot></table></div>' +
+    '</div>';
+
+  $('anSort').addEventListener('change', function(){ ui.anSort = this.value; renderAnalysis(); });
+  var as = $('anSearch');
+  as.addEventListener('input', function(){
+    ui.anQuery = as.value; renderAnalysis();
+    var ns = $('anSearch'); if (ns){ ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
+  });
+  el.querySelectorAll('[data-acat]').forEach(function(b){
+    b.addEventListener('click', function(){ ui.anCat = b.getAttribute('data-acat'); renderAnalysis(); });
+  });
+}
+
+function renderRawTable(rows){
+  if (!rows || !rows.length) return '<div class="empty"><p>此工作表目前無資料</p></div>';
+  var maxCols = 0;
+  rows.forEach(function(r){ if (r.length > maxCols) maxCols = r.length; });
+  while (maxCols > 1 && rows.every(function(r){ return !hasVal(r[maxCols - 1]); })) maxCols--;
+  var html = '<div class="tbl-wrap"><table><tbody>';
+  rows.slice(0, 500).forEach(function(r, idx){
+    html += '<tr>';
+    for (var c = 0; c < maxCols; c++){
+      var v = r[c];
+      var txt = (typeof v === 'number') ? fmtDec(v, 2) : String(v == null ? '' : v);
+      if (idx === 0) html += '<th>' + esc(txt) + '</th>';
+      else html += '<td' + (typeof v === 'number' ? ' class="num"' : '') + '>' + esc(txt) + '</td>';
+    }
+    html += '</tr>';
+  });
+  html += '</tbody></table></div>';
+  if (rows.length > 500) html += '<p class="card-sub">僅顯示前 500 列（共 ' + rows.length + ' 列）</p>';
+  return html;
+}
+
+function renderLedger(){
+  var el = $('view-ledger');
+  var subs = ['朱二','朱二存','朱一車貸','四結爸帳','媽帳'];
+  var html = '<div class="subtabs no-print">' +
+    subs.map(function(s){
+      return '<button type="button" class="subtab ' + (ui.ledgerSub===s?'active':'') + '" data-lsub="' + esc(s) + '">' + esc(s) + '</button>';
+    }).join('') +
+    '</div><div id="ledgerBody"></div>';
+  el.innerHTML = html;
+  el.querySelectorAll('[data-lsub]').forEach(function(b){
+    b.addEventListener('click', function(){ ui.ledgerSub = b.getAttribute('data-lsub'); ui.ledgerQuery = ''; renderLedger(); });
+  });
+
+  var body = $('ledgerBody');
+  if (!DATA.hasData){
+    renderEmptyBox(body, ui.ledgerSub, '匯入 Excel 後即可檢視各帳本明細與銀行餘額。');
+    return;
+  }
+
+  var q = (ui.ledgerQuery || '').trim().toLowerCase();
+
+  if (ui.ledgerSub === '朱二'){
+    var rows = DATA.zhu2.filter(function(r){ return !q || (r.item || '').toLowerCase().indexOf(q) > -1; });
+    var totIn = 0, totOut = 0;
+    rows.forEach(function(r){ totIn += num(r.income); totOut += num(r.expense); });
+    body.innerHTML =
+      '<div class="card">' +
+        '<div class="card-head"><div><h3 class="card-title">朱二帳本（' + rows.length + ' 筆）</h3><div class="card-sub">入帳：' + fmtInt(totIn) + '｜支出：' + fmtInt(totOut) + '｜差額：' + fmtInt(totIn - totOut) + '</div></div>' +
+        '<button type="button" class="btn btn-primary btn-sm no-print" id="btnAddZ2">+ 新增紀錄</button></div>' +
+        '<div class="filters no-print"><input type="search" class="search" id="lSearch" placeholder="搜尋明細..." value="' + esc(ui.ledgerQuery) + '"></div>' +
+        '<div class="tbl-wrap"><table><thead><tr><th>明細</th><th class="num">數量</th><th class="num">入帳</th><th class="num">台幣支出</th><th class="num">單價</th><th class="num">餘額</th><th class="ctr no-print">貼回</th></tr></thead><tbody>' +
+        rows.map(function(r){
+          var tsv = [r.item, r.qty, r.income || '', r.expense || ''].join('\t');
+          return '<tr><td>' + esc(r.item) + '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num">' + (r.income?fmtInt(r.income):'') + '</td><td class="num">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num">' + fmtInt(r.balance) + '</td>' +
+            '<td class="ctr no-print"><button type="button" class="btn btn-sm" data-lcopy="' + esc(tsv) + '">複製</button></td></tr>';
+        }).join('') +
+        '</tbody></table></div></div>';
+    $('btnAddZ2').addEventListener('click', function(){
+      openModal('新增朱二紀錄',
+        '<div class="form-grid">' +
+          '<div class="field full"><label>明細 (A欄)</label><input id="mZ2Item"></div>' +
+          '<div class="field"><label>數量 (B欄)</label><input id="mZ2Qty" type="number" step="1"></div>' +
+          '<div class="field"><label>入帳 (C欄)</label><input id="mZ2In" type="number" step="1"></div>' +
+          '<div class="field full"><label>台幣支出 (D欄)</label><input id="mZ2Out" type="number" step="1"></div>' +
+        '</div>',
+        function(){
+          var item = ($('mZ2Item').value||'').trim(); if(!item){ toast('請填明細'); return; }
+          var qty = $('mZ2Qty').value === '' ? '' : num($('mZ2Qty').value);
+          var inc = num($('mZ2In').value), exp = num($('mZ2Out').value);
+          var lastBal = DATA.zhu2.length ? num(DATA.zhu2[DATA.zhu2.length-1].balance) : 0;
+          var rec = { item: item, qty: qty, income: inc, expense: exp, unitPrice: (num(qty)>0?round2(exp/num(qty)):0), balance: round2(lastBal + inc - exp) };
+          DATA.zhu2.push(rec); saveData(); closeModal(); renderLedger();
+          showCopyBanner('已新增朱二紀錄。點右側複製 A–D 欄貼回 Excel：', [item, qty, inc||'', exp||''].join('\t'));
+        });
+    });
+  } else if (ui.ledgerSub === '朱二存'){
+    var sRows = DATA.zhu2Save.filter(function(r){ return !q || (r.note||'').toLowerCase().indexOf(q)>-1 || (r.date||'').toLowerCase().indexOf(q)>-1; });
+    var sum = 0; sRows.forEach(function(r){ sum += num(r.amount); });
+    var bankSum = 0; DATA.banks.forEach(function(b){ bankSum += num(b.val); });
+    body.innerHTML =
+      (DATA.banks.length ?
+        '<div class="card"><div class="card-head"><h3 class="card-title">銀行餘額</h3><span class="card-sub">合計：' + fmtInt(bankSum) + '</span></div>' +
+        '<div class="bank-grid">' + DATA.banks.map(function(b){ return '<div class="bank-box"><div class="b-name">' + esc(b.name) + '</div><div class="b-val">' + fmtInt(b.val) + '</div></div>'; }).join('') + '</div></div>' : '') +
+      (DATA.zhu2Summary.length ?
+        '<div class="card"><div class="card-head"><h3 class="card-title">股票代管 / 摘要</h3></div><div class="bank-grid">' +
+        DATA.zhu2Summary.map(function(s){ return '<div class="bank-box"><div class="b-name">' + esc(s.label) + '</div><div class="b-val">' + esc(typeof s.val==='number'?fmtInt(s.val):s.val) + '</div></div>'; }).join('') +
+        '</div></div>' : '') +
+      '<div class="card"><div class="card-head"><div><h3 class="card-title">朱二存流水（' + sRows.length + ' 筆）</h3><div class="card-sub">篩選加總：' + fmtInt(sum) + '</div></div>' +
+      '<button type="button" class="btn btn-primary btn-sm no-print" id="btnAddZ2S">+ 新增存款/提領</button></div>' +
+      '<div class="filters no-print"><input type="search" class="search" id="lSearch" placeholder="搜尋日期、用途..." value="' + esc(ui.ledgerQuery) + '"></div>' +
+      '<div class="tbl-wrap"><table><thead><tr><th>日期</th><th class="num">金額</th><th class="num">累計總計</th><th>用途</th></tr></thead><tbody>' +
+      sRows.map(function(r){ return '<tr><td>' + esc(r.date) + '</td><td class="num">' + fmtInt(r.amount) + '</td><td class="num">' + (r.cumTotal?fmtInt(r.cumTotal):'') + '</td><td>' + esc(r.note) + '</td></tr>'; }).join('') +
+      '</tbody></table></div></div>';
+    $('btnAddZ2S').addEventListener('click', function(){
+      openModal('新增朱二存紀錄',
+        '<div class="form-grid">' +
+          '<div class="field"><label>日期 (A欄)</label><input id="mSDate" value="' + todayISO() + '"></div>' +
+          '<div class="field"><label>金額 (B欄)</label><input id="mSAmt" type="number" step="1"></div>' +
+          '<div class="field full"><label>用途 (D欄)</label><input id="mSNote"></div>' +
+        '</div>',
+        function(){
+          var dt = ($('mSDate').value||'').trim(), amt = num($('mSAmt').value), note = ($('mSNote').value||'').trim();
+          var lastCum = DATA.zhu2Save.length ? num(DATA.zhu2Save[DATA.zhu2Save.length-1].cumTotal) : 0;
+          DATA.zhu2Save.push({ date: dt, amount: amt, cumTotal: lastCum + amt, note: note });
+          saveData(); closeModal(); renderLedger();
+          showCopyBanner('已新增朱二存紀錄。複製貼回 Excel（C欄累計留空由公式計算）：', [dt, amt, '', note].join('\t'));
+        });
+    });
+  } else if (ui.ledgerSub === '朱一車貸'){
+    body.innerHTML = '<div class="card"><div class="card-head"><h3 class="card-title">朱一車貸（雙表原始明細）</h3></div>' + renderRawTable(DATA.carLoanRaw) + '</div>';
+  } else if (ui.ledgerSub === '四結爸帳'){
+    var dRows = DATA.dadLeft.filter(function(r){ return !q || (r.item||'').toLowerCase().indexOf(q)>-1 || (r.date||'').toLowerCase().indexOf(q)>-1; });
+    body.innerHTML =
+      '<div class="split-grid">' +
+        '<div class="card"><div class="card-head"><h3 class="card-title">四結爸帳（' + dRows.length + ' 筆）</h3><button type="button" class="btn btn-primary btn-sm no-print" id="btnAddDad">+ 新增</button></div>' +
+        '<div class="filters no-print"><input type="search" class="search" id="lSearch" placeholder="搜尋項目..." value="' + esc(ui.ledgerQuery) + '"></div>' +
+        '<div class="tbl-wrap"><table><thead><tr><th>日期</th><th>項目</th><th class="num">支出</th><th class="num">收入</th><th class="num">合計欠款</th></tr></thead><tbody>' +
+        dRows.map(function(r){ return '<tr><td>' + esc(r.date) + '</td><td>' + esc(r.item) + '</td><td class="num">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num">' + (r.income?fmtInt(r.income):'') + '</td><td class="num">' + (r.debt?fmtInt(r.debt):'') + '</td></tr>'; }).join('') +
+        '</tbody></table></div></div>' +
+        (DATA.dadRight.length ?
+          '<div class="card"><div class="card-head"><h3 class="card-title">朱二自費明細（右側欄）</h3></div><div class="tbl-wrap"><table><tbody>' +
+          DATA.dadRight.map(function(x){ return '<tr><td>' + esc(x.label) + '</td><td class="num">' + esc(typeof x.val==='number'?fmtInt(x.val):x.val) + '</td></tr>'; }).join('') +
+          '</tbody></table></div></div>' : '') +
+      '</div>';
+    $('btnAddDad').addEventListener('click', function(){
+      openModal('新增四結爸帳',
+        '<div class="form-grid">' +
+          '<div class="field"><label>日期</label><input id="mDDate" value="' + todayISO() + '"></div>' +
+          '<div class="field"><label>項目</label><input id="mDItem"></div>' +
+          '<div class="field"><label>支出金額</label><input id="mDExp" type="number"></div>' +
+          '<div class="field"><label>收入</label><input id="mDInc" type="number"></div>' +
+        '</div>',
+        function(){
+          var dt = $('mDDate').value.trim(), it = $('mDItem').value.trim(), ex = num($('mDExp').value), inc = num($('mDInc').value);
+          var lastDebt = DATA.dadLeft.length ? num(DATA.dadLeft[DATA.dadLeft.length-1].debt) : 0;
+          DATA.dadLeft.push({ date: dt, item: it, expense: ex, income: inc, debt: lastDebt + ex - inc });
+          saveData(); closeModal(); renderLedger();
+          showCopyBanner('已新增爸帳。複製 A–D 欄貼回 Excel：', [dt, it, ex||'', inc||''].join('\t'));
+        });
+    });
+  } else if (ui.ledgerSub === '媽帳'){
+    var mRows = DATA.momLeft.filter(function(r){ return !q || (r.item||'').toLowerCase().indexOf(q)>-1 || (r.date||'').toLowerCase().indexOf(q)>-1; });
+    body.innerHTML =
+      '<div class="split-grid">' +
+        '<div class="card"><div class="card-head"><h3 class="card-title">媽帳（' + mRows.length + ' 筆）</h3><button type="button" class="btn btn-primary btn-sm no-print" id="btnAddMom">+ 新增</button></div>' +
+        '<div class="filters no-print"><input type="search" class="search" id="lSearch" placeholder="搜尋項目..." value="' + esc(ui.ledgerQuery) + '"></div>' +
+        '<div class="tbl-wrap"><table><thead><tr><th>日期</th><th>項目</th><th class="num">收入</th><th class="num">支出</th><th class="num">餘額</th></tr></thead><tbody>' +
+        mRows.map(function(r){ return '<tr><td>' + esc(r.date) + '</td><td>' + esc(r.item) + '</td><td class="num">' + (r.income?fmtInt(r.income):'') + '</td><td class="num">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num">' + (r.balance?fmtInt(r.balance):'') + '</td></tr>'; }).join('') +
+        '</tbody></table></div></div>' +
+        (DATA.momRight.length ?
+          '<div class="card"><div class="card-head"><h3 class="card-title">明細統計（右側欄）</h3></div><div class="tbl-wrap"><table><tbody>' +
+          DATA.momRight.map(function(x){ return '<tr><td>' + esc(x.label) + '</td><td class="num">' + esc(typeof x.val==='number'?fmtInt(x.val):x.val) + '</td></tr>'; }).join('') +
+          '</tbody></table></div></div>' : '') +
+      '</div>';
+    $('btnAddMom').addEventListener('click', function(){
+      openModal('新增媽帳',
+        '<div class="form-grid">' +
+          '<div class="field"><label>日期</label><input id="mMDate" value="' + todayISO() + '"></div>' +
+          '<div class="field"><label>項目</label><input id="mMItem"></div>' +
+          '<div class="field"><label>收入</label><input id="mMInc" type="number"></div>' +
+          '<div class="field"><label>支出</label><input id="mMExp" type="number"></div>' +
+        '</div>',
+        function(){
+          var dt = $('mMDate').value.trim(), it = $('mMItem').value.trim(), inc = num($('mMInc').value), ex = num($('mMExp').value);
+          var lastBal = DATA.momLeft.length ? num(DATA.momLeft[DATA.momLeft.length-1].balance) : 0;
+          DATA.momLeft.push({ date: dt, item: it, income: inc, expense: ex, balance: lastBal + inc - ex });
+          saveData(); closeModal(); renderLedger();
+          showCopyBanner('已新增媽帳。複製 A–D 欄貼回 Excel：', [dt, it, inc||'', ex||''].join('\t'));
+        });
+    });
+  }
+
+  var ls = $('lSearch');
+  if (ls){
+    ls.addEventListener('input', function(){
+      ui.ledgerQuery = ls.value; renderLedger();
+      var ns = $('lSearch'); if (ns){ ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
+    });
+  }
+  body.querySelectorAll('[data-lcopy]').forEach(function(b){
+    b.addEventListener('click', function(){
+      copyText(b.getAttribute('data-lcopy'), '已複製 A–D 欄，可直接貼回 Excel');
+    });
+  });
+}
+
+function renderCalculators(){
+  var el = $('view-calc');
+  el.innerHTML =
+    '<div class="calc-grid">' +
+      // 積材計算機
+      '<div class="card">' +
+        '<div class="card-head"><h3 class="card-title">積材運費試算機</h3><span class="card-sub">匯率與係數可自由調整</span></div>' +
+        '<div class="form-grid">' +
+          '<div class="field"><label>長 (cm)</label><input id="cL" type="number" value="50"></div>' +
+          '<div class="field"><label>寬 (cm)</label><input id="cW" type="number" value="40"></div>' +
+          '<div class="field"><label>高 (cm)</label><input id="cH" type="number" value="30"></div>' +
+          '<div class="field"><label>除以基數</label><select id="cDiv"><option value="6000">6000（標準材積）</option><option value="12000">12000（半抛）</option><option value="28317">28317（立方呎）</option></select></div>' +
+          '<div class="field"><label>實重 (kg)</label><input id="cReal" type="number" step="0.1" value="8"></div>' +
+          '<div class="field"><label>每公斤運費 (RMB)</label><input id="cShip" type="number" step="0.5" value="11"></div>' +
+          '<div class="field"><label>人民幣匯率</label><input id="cRate" type="number" step="0.05" value="4.6"></div>' +
+          '<div class="field"><label>係數（預設 1）</label><input id="cFac" type="number" step="0.1" value="1"></div>' +
+        '</div>' +
+        '<div class="calc-out" id="cOutJicai"></div>' +
+      '</div>' +
+      // 海快單件速算
+      '<div class="card">' +
+        '<div class="card-head"><h3 class="card-title">海快單件台幣速算</h3><span class="card-sub">((運台×重)+RMB)×匯率</span></div>' +
+        '<div class="form-grid">' +
+          '<div class="field"><label>匯率</label><input id="qRate" type="number" step="0.05" value="4.6"></div>' +
+          '<div class="field"><label>運台 (RMB/kg)</label><input id="qShip" type="number" step="1" value="45"></div>' +
+          '<div class="field"><label>總重 (kg)</label><input id="qW" type="number" step="0.1" value="2"></div>' +
+          '<div class="field"><label>商品總價 (RMB)</label><input id="qRmb" type="number" step="1" value="100"></div>' +
+          '<div class="field full"><label>數量（件）</label><input id="qQty" type="number" step="1" value="10"></div>' +
+        '</div>' +
+        '<div class="calc-out" id="cOutQuick"></div>' +
+      '</div>' +
+      // 大陸 vs 台灣成本試算
+      '<div class="card">' +
+        '<div class="card-head"><h3 class="card-title">大陸 vs 台灣成本試算</h3><span class="card-sub">快速評估價差與毛利</span></div>' +
+        '<div class="form-grid">' +
+          '<div class="field"><label>數量</label><input id="dQty" type="number" value="100"></div>' +
+          '<div class="field"><label>大陸含運單價 (TWD)</label><input id="dCn" type="number" value="65"></div>' +
+          '<div class="field"><label>瑕疵率 (%)</label><input id="dDef" type="number" step="0.5" value="3"></div>' +
+          '<div class="field"><label>台灣售價 / 進價 (TWD)</label><input id="dTw" type="number" value="120"></div>' +
+        '</div>' +
+        '<div class="calc-out" id="cOutDiff"></div>' +
+      '</div>' +
+    '</div>' +
+    (DATA.jicaiRaw.length ? '<div class="card"><div class="card-head"><h3 class="card-title">已匯入「積材」工作表</h3></div>' + renderRawTable(DATA.jicaiRaw) + '</div>' : '') +
+    (DATA.costRaw.length ? '<div class="card"><div class="card-head"><h3 class="card-title">已匯入「成本試算」工作表</h3></div>' + renderRawTable(DATA.costRaw) + '</div>' : '');
+
+  function updateAllCalc(){
+    var L=num($('cL').value), W=num($('cW').value), H=num($('cH').value), div=num($('cDiv').value)||6000;
+    var real=num($('cReal').value), ship=num($('cShip').value), rate=num($('cRate').value), fac=num($('cFac').value)||1;
+    var volW = (L*W*H)/div;
+    var halfW = (volW + real)/2;
+    var chargeW = Math.max(volW, real);
+    var rmb = chargeW * ship * fac;
+    var twd = rmb * rate;
+    $('cOutJicai').innerHTML =
+      '<div><div class="co-label">材積重 (kg)</div><div class="co-val">' + fmtDec(volW,2) + '</div></div>' +
+      '<div><div class="co-label">(材積+實重)/2</div><div class="co-val">' + fmtDec(halfW,2) + '</div></div>' +
+      '<div><div class="co-label">計費運費 (RMB)</div><div class="co-val">' + fmtDec(rmb,1) + '</div></div>' +
+      '<div><div class="co-label">台幣約略 (TWD)</div><div class="co-val">' + fmtInt(twd) + '</div></div>';
+
+    var qr=num($('qRate').value), qs=num($('qShip').value), qw=num($('qW').value), qrmb=num($('qRmb').value), qq=num($('qQty').value);
+    var qtot = ((qs*qw)+qrmb)*qr;
+    $('cOutQuick').innerHTML =
+      '<div><div class="co-label">台幣含運總價</div><div class="co-val">' + fmtInt(qtot) + '</div></div>' +
+      '<div><div class="co-label">單件台幣成本</div><div class="co-val">' + fmtDec(qq>0?qtot/qq:0,1) + '</div></div>';
+
+    var dq=num($('dQty').value), dcn=num($('dCn').value), ddef=num($('dDef').value)/100, dtw=num($('dTw').value);
+    var goodQty = dq * (1 - ddef);
+    var totalCost = dq * dcn;
+    var realUnit = goodQty > 0 ? totalCost / goodQty : 0;
+    var diffUnit = dtw - realUnit;
+    $('cOutDiff').innerHTML =
+      '<div><div class="co-label">有效良品單價</div><div class="co-val">' + fmtDec(realUnit,1) + '</div></div>' +
+      '<div><div class="co-label">每件價差 / 總差</div><div class="co-val" style="color:' + (diffUnit>=0?'var(--accent)':'var(--warn)') + '">' + fmtDec(diffUnit,1) + ' / ' + fmtInt(diffUnit*goodQty) + '</div></div>';
+  }
+  el.querySelectorAll('input,select').forEach(function(inp){ inp.addEventListener('input', updateAllCalc); inp.addEventListener('change', updateAllCalc); });
+  updateAllCalc();
+}
+
+function renderAddresses(){
+  var el = $('view-address');
+  if (!DATA.addresses.length){
+    renderEmptyBox(el, '收貨地址', '為保護隱私，本程式不內建任何地址與身分證號。請匯入您的 Excel 後在此檢視並一鍵複製。');
+    return;
+  }
+  var q = (ui.addrQuery || '').trim().toLowerCase();
+  var list = DATA.addresses.filter(function(a){ return !q || a.text.toLowerCase().indexOf(q) > -1; });
+  el.innerHTML =
+    '<div class="card">' +
+      '<div class="card-head"><h3 class="card-title">收貨地址（共 ' + list.length + ' 筆）</h3><span class="card-sub">僅存於本機瀏覽器</span></div>' +
+      '<div class="filters no-print"><input type="search" class="search" id="addrSearch" placeholder="搜尋地址或姓名..." value="' + esc(ui.addrQuery) + '"></div>' +
+      '<div class="addr-grid">' +
+      list.map(function(a, i){
+        return '<div class="addr-card"><p class="addr-text">' + esc(a.text) + '</p>' +
+          '<button type="button" class="btn btn-primary btn-sm no-print" data-acopy="' + i + '">複製地址</button></div>';
+      }).join('') +
+      '</div>' +
+    '</div>';
+  var s = $('addrSearch');
+  s.addEventListener('input', function(){
+    ui.addrQuery = s.value; renderAddresses();
+    var ns = $('addrSearch'); if (ns){ ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
+  });
+  el.querySelectorAll('[data-acopy]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var idx = parseInt(b.getAttribute('data-acopy'), 10);
+      if (list[idx]) copyText(list[idx].text, '已複製地址');
+    });
+  });
+}
+
+function renderOthers(){
+  var el = $('view-others');
+  var subs = [
+    { key:'批貨', rows: DATA.pihuoRaw },
+    { key:'土地', rows: DATA.landRaw },
+    { key:'整修', rows: DATA.renoRaw },
+    { key:'九分耕作', rows: DATA.farmRaw }
+  ];
+  var cur = subs.find(function(s){ return s.key === ui.otherSub; }) || subs[0];
+  el.innerHTML =
+    '<div class="subtabs no-print">' +
+    subs.map(function(s){
+      return '<button type="button" class="subtab ' + (ui.otherSub===s.key?'active':'') + '" data-osub="' + esc(s.key) + '">' + esc(s.key) + ' (' + s.rows.length + ')</button>';
+    }).join('') +
+    '</div>' +
+    '<div class="card"><div class="card-head"><h3 class="card-title">' + esc(cur.key) + '</h3></div>' +
+    (DATA.hasData ? renderRawTable(cur.rows) : '<div class="empty"><p>請先匯入 Excel 查看此工作表內容。</p></div>') +
+    '</div>';
+  el.querySelectorAll('[data-osub]').forEach(function(b){
+    b.addEventListener('click', function(){ ui.otherSub = b.getAttribute('data-osub'); renderOthers(); });
+  });
+}
+
+function switchTab(tab){
+  ui.tab = tab;
+  document.querySelectorAll('#mainTabs .tab').forEach(function(b){
+    b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+  });
+  document.querySelectorAll('.view').forEach(function(v){
+    v.classList.toggle('active', v.id === 'view-' + tab);
+  });
+  renderCurrentTab();
+}
+window.__goTab = switchTab;
+
+function renderCurrentTab(){
+  if (ui.tab === 'overview') renderOverview();
+  else if (ui.tab === 'haikuai') renderHaikuai();
+  else if (ui.tab === 'analysis') renderAnalysis();
+  else if (ui.tab === 'ledger') renderLedger();
+  else if (ui.tab === 'calc') renderCalculators();
+  else if (ui.tab === 'address') renderAddresses();
+  else if (ui.tab === 'others') renderOthers();
+}
+function renderAll(){
+  updateHeaderStatus();
+  renderCurrentTab();
+}
+
+/* ---------- Events ---------- */
+function bindEvents(){
+  document.querySelectorAll('#mainTabs .tab').forEach(function(b){
+    b.addEventListener('click', function(){ switchTab(b.getAttribute('data-tab')); });
+  });
+
+  if (typeof window.showOpenFilePicker === 'function'){
+    $('btnOpenReadonly').style.display = '';
+    $('btnOpenReadonly').addEventListener('click', async function(){
+      try {
+        var handles = await window.showOpenFilePicker({
+          multiple: false,
+          types: [{ description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'], 'application/vnd.ms-excel': ['.xls'] } }]
+        });
+        if (!handles || !handles[0]) return;
+        var file = await handles[0].getFile();
+        handleFile(file);
+      } catch(e){}
+    });
+  }
+
+  $('fileImportXlsx').addEventListener('change', function(e){
+    if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
+    e.target.value = '';
+  });
+  $('btnExportXlsx').addEventListener('click', exportExcel);
+  $('btnExportJson').addEventListener('click', exportJson);
+  $('fileImportJson').addEventListener('change', function(e){
+    if (e.target.files && e.target.files[0]) importJson(e.target.files[0]);
+    e.target.value = '';
+  });
+  $('btnPrint').addEventListener('click', function(){ window.print(); });
+  $('btnClearData').addEventListener('click', function(){
+    if (!confirm('確定要清空本機已匯入的所有海快帳務資料？（不會影響您的原始 Excel 檔案）')) return;
+    DATA = emptyData();
+    try { localStorage.removeItem(STORE_KEY); } catch(e){}
+    renderAll();
+    toast('已清空本機資料');
+  });
+
+  $('modalClose').addEventListener('click', closeModal);
+  $('modalCancel').addEventListener('click', closeModal);
+  $('modalSave').addEventListener('click', function(){ if (modalSaveFn) modalSaveFn(); });
+  $('modalBg').addEventListener('click', function(e){ if (e.target === $('modalBg')) closeModal(); });
+
+  $('btnCopyBanner').addEventListener('click', function(){
+    if (ui.lastCopyTsv) copyText(ui.lastCopyTsv, '已複製！可直接貼回 Excel');
+  });
+  $('btnCloseBanner').addEventListener('click', function(){
+    $('copyBanner').classList.add('hidden');
+  });
+}
+
+/* ---------- Service Worker ---------- */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('./sw.js').catch(function(){});
+  });
+}
+
+/* ---------- Init ---------- */
+initGate();
+loadData();
+bindEvents();
+renderAll();
+
+})();
+</script>
+</body>
+</html>
