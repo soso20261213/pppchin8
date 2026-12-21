@@ -134,6 +134,8 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 .st-sel.st-received{background:#f9d7d4;border-color:#d88c84;color:#8e1e14}
 .st-sel.st-transit{background:#ffe3b3;border-color:#dfaa5b;color:#8a4f06}
 .st-sel.st-pending{background:#f4f2ee;border-color:#ccc6bc;color:#4a433b}
+.note-chip{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:6px;background:#fff4d6;border:1px solid #e6c67c;color:#7a4e05;font-size:11px;font-weight:700;cursor:pointer;max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.note-chip:hover{background:#ffe9b0}
 .batch-bar{background:#fdecd9;border:1.5px solid #e6b486;border-radius:12px;padding:8px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .batch-bar strong{color:var(--accent-dark)}
 .addr-opt{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;font-size:12.5px}
@@ -250,7 +252,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v3.0</span>
+          <span class="ver-badge" id="verTop">v3.1</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -312,7 +314,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v3.0</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v3.1</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -339,7 +341,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v3.0';
+var APP_VERSION = 'v3.1';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -577,10 +579,19 @@ function trimEmptyRows(rows){
   }
   return out;
 }
-function detectHaikuaiStatusRows(uint8){
+function decodeXml(s){
+  return String(s || '')
+    .replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"')
+    .replace(/&apos;/g,"'").replace(/&amp;/g,'&')
+    .replace(/&#(\d+);/g, function(_, d){ return String.fromCharCode(parseInt(d,10)); })
+    .replace(/&#x([0-9A-Fa-f]+);/g, function(_, h){ return String.fromCharCode(parseInt(h,16)); });
+}
+
+function detectHaikuaiExtras(uint8){
   var statusMap = {};
+  var noteMap = {};
   try {
-    if (!XLSX || !XLSX.CFB || !uint8) return statusMap;
+    if (!XLSX || !XLSX.CFB || !uint8) return { statusMap: statusMap, noteMap: noteMap };
     var zip = XLSX.CFB.read(uint8, { type: 'array' });
     var dec = new TextDecoder('utf-8');
     function readText(path){
@@ -591,14 +602,16 @@ function detectHaikuaiStatusRows(uint8){
     var wbXml = readText('/xl/workbook.xml');
     var relsXml = readText('/xl/_rels/workbook.xml.rels');
     var stylesXml = readText('/xl/styles.xml');
-    if (!wbXml || !relsXml || !stylesXml) return statusMap;
+    if (!wbXml || !relsXml || !stylesXml) return { statusMap: statusMap, noteMap: noteMap };
 
     var mSheet = wbXml.match(/<sheet[^>]*name="海快"[^>]*r:id="([^"]+)"/);
-    if (!mSheet) return statusMap;
+    if (!mSheet) return { statusMap: statusMap, noteMap: noteMap };
     var rId = mSheet[1];
     var mRel = relsXml.match(new RegExp('<Relationship[^>]*Id="' + rId + '"[^>]*Target="([^"]+)"'));
-    if (!mRel) return statusMap;
-    var sheetPath = '/xl/' + mRel[1].replace(/^\/?xl\//, '').replace(/^\//, '');
+    if (!mRel) return { statusMap: statusMap, noteMap: noteMap };
+    var relTarget = mRel[1].replace(/^\/?xl\//, '').replace(/^\//, '');
+    var sheetPath = '/xl/' + relTarget;
+    var sheetFile = relTarget.split('/').pop();
 
     var fbMatch = stylesXml.match(/<fonts[^>]*>([\s\S]*?)<\/fonts>/);
     var fontsBlock = fbMatch ? fbMatch[1] : '';
@@ -609,16 +622,14 @@ function detectHaikuaiStatusRows(uint8){
       if (!cm) return '';
       var tag = cm[0];
       var thm = tag.match(/theme="(\d+)"/);
-      if (thm && thm[1] === '5') return 'transit'; // Office theme Accent 2 = Orange
+      if (thm && thm[1] === '5') return 'transit';
       var rgbm = tag.match(/rgb="([0-9A-Fa-f]{6,8})"/);
       if (rgbm){
         var hex = rgbm[1].length === 8 ? rgbm[1].slice(2) : rgbm[1];
         var r = parseInt(hex.slice(0,2), 16);
         var g = parseInt(hex.slice(2,4), 16);
         var b = parseInt(hex.slice(4,6), 16);
-        // Orange (e.g. ED7D31, FF9900, E46C0A)
         if (r >= 170 && g >= 70 && g <= 190 && b <= 95 && (r - g) >= 25 && (g - b) >= 25) return 'transit';
-        // Red (e.g. FF0000, C00000, 9C0006)
         if (r >= 140 && g <= 90 && b <= 90 && (r - Math.max(g, b)) >= 60) return 'received';
       }
       var idxm = tag.match(/indexed="(\d+)"/);
@@ -638,27 +649,54 @@ function detectHaikuaiStatusRows(uint8){
     });
 
     var sheetXml = readText(sheetPath);
-    if (!sheetXml) return statusMap;
-    var re = /<c\s+r="E(\d+)"([^>]*)>/g;
-    var m;
-    while ((m = re.exec(sheetXml)) !== null){
-      var rowNum = parseInt(m[1], 10);
-      if (rowNum <= 1) continue;
-      var sm = m[2].match(/\bs="(\d+)"/);
-      if (!sm) continue;
-      var sIdx = parseInt(sm[1], 10);
-      var fId = (sIdx >= 0 && sIdx < xfs.length) ? xfs[sIdx] : -1;
-      if (fId >= 0 && fontStatus[fId]) statusMap[rowNum] = fontStatus[fId];
+    if (sheetXml){
+      var re = /<c\s+r="E(\d+)"([^>]*)>/g;
+      var m;
+      while ((m = re.exec(sheetXml)) !== null){
+        var rowNum = parseInt(m[1], 10);
+        if (rowNum <= 1) continue;
+        var sm = m[2].match(/\bs="(\d+)"/);
+        if (!sm) continue;
+        var sIdx = parseInt(sm[1], 10);
+        var fId = (sIdx >= 0 && sIdx < xfs.length) ? xfs[sIdx] : -1;
+        if (fId >= 0 && fontStatus[fId]) statusMap[rowNum] = fontStatus[fId];
+      }
+    }
+
+    // Parse Excel cell comments (註記) linked to 海快 worksheet
+    var sRels = readText('/xl/worksheets/_rels/' + sheetFile + '.rels');
+    var cmRel = sRels.match(/Target="([^"]*comments\d*\.xml)"/i);
+    var cPath = cmRel ? ('/xl/' + cmRel[1].replace(/^\.\.\//, '').replace(/^\//, '')) : '/xl/comments1.xml';
+    var cXml = readText(cPath);
+    if (cXml){
+      var cRe = /<comment[^>]*ref="([A-Z]+)(\d+)"[^>]*>([\s\S]*?)<\/comment>/g;
+      var cm;
+      while ((cm = cRe.exec(cXml)) !== null){
+        var rn = parseInt(cm[2], 10);
+        if (rn <= 1) continue;
+        var tRe = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g;
+        var parts = [];
+        var tm;
+        while ((tm = tRe.exec(cm[3])) !== null){
+          parts.push(decodeXml(tm[1]));
+        }
+        var txt = parts.join('').replace(/\r\n/g,'\n').trim();
+        if (txt){
+          noteMap[rn] = noteMap[rn] ? (noteMap[rn] + '\n' + txt) : txt;
+        }
+      }
     }
   } catch(err){}
-  return statusMap;
+  return { statusMap: statusMap, noteMap: noteMap };
 }
 
-function parseWorkbook(wb, filename, statusMap){
+function parseWorkbook(wb, filename, extras){
+  var statusMap = extras && extras.statusMap ? extras.statusMap : {};
+  var noteMap = extras && extras.noteMap ? extras.noteMap : {};
   var next = emptyData();
   next.sourceName = filename || '已匯入 Excel';
   next.updatedAt = nowStamp();
-  var cntReceived = 0, cntTransit = 0;
+  var cntReceived = 0, cntTransit = 0, cntNotes = 0;
 
   // 1. 海快
   var hk = sheetRows(wb, '海快');
@@ -685,9 +723,11 @@ function parseWorkbook(wb, filename, statusMap){
       twdTotal: hasVal(r[8]) ? round2(r[8]) : round2(((num(r[1]) * num(r[7])) + num(r[5])) * num(r[0])),
       twdUnit: hasVal(r[9]) ? round2(r[9]) : (num(r[6]) > 0 ? round2((hasVal(r[8]) ? num(r[8]) : ((num(r[1]) * num(r[7])) + num(r[5])) * num(r[0])) / num(r[6])) : 0),
       shipDate: formatExcelDate(r[15]),
+      note: (noteMap && noteMap[i + 1]) ? noteMap[i + 1] : String(r[17] || '').trim(),
       shipStatus: (statusMap && statusMap[i + 1]) ? statusMap[i + 1] : (String(r[16] || '').trim() === '已到台' ? 'received' : (String(r[16] || '').trim() === '已發未到' ? 'transit' : (formatExcelDate(r[15]) ? 'received' : 'pending'))),
       shipped: ((statusMap && statusMap[i + 1]) === 'received' || (statusMap && statusMap[i + 1]) === 'transit' || String(r[16] || '').trim() === '已到台' || String(r[16] || '').trim() === '已發未到' || !!formatExcelDate(r[15]))
     };
+    if (rec.note) cntNotes++;
     if (rec.shipStatus === 'received') cntReceived++;
     else if (rec.shipStatus === 'transit') cntTransit++;
     next.haikuai.push(rec);
@@ -798,7 +838,7 @@ function parseWorkbook(wb, filename, statusMap){
   saveData();
   ui.hkPage = 1;
   renderAll();
-  toast('已唯讀匯入：' + filename + '（海快 ' + DATA.haikuai.length + ' 筆｜已到台 ' + cntReceived + '｜已發未到 ' + cntTransit + '）');
+  toast('已唯讀匯入：' + filename + '（海快 ' + DATA.haikuai.length + ' 筆｜已到台 ' + cntReceived + '｜已發未到 ' + cntTransit + (cntNotes ? '｜註記 ' + cntNotes : '') + '）');
 }
 
 function handleFile(file){
@@ -812,8 +852,8 @@ function handleFile(file){
     try {
       var u8 = new Uint8Array(e.target.result);
       var wb = XLSX.read(u8, { type: 'array' });
-      var stMap = detectHaikuaiStatusRows(u8);
-      parseWorkbook(wb, file.name, stMap);
+      var extras = detectHaikuaiExtras(u8);
+      parseWorkbook(wb, file.name, extras);
     } catch(err){
       toast('匯入失敗：' + (err.message || err));
     }
@@ -825,12 +865,12 @@ function handleFile(file){
 function buildWorkbook(){
   var wb = XLSX.utils.book_new();
 
-  // 海快 (Q欄保留狀態文字，存回再匯入也不會遺失已到台／已發未到)
-  var hkAoA = [['匯率','運台','分類','運單號','商品','商品總價(RMB)','數量','總重(kg)','台幣總價含運','單件台幣價格','','','','','','發貨日','狀態']];
+  // 海快 (Q欄保留狀態文字，R欄保留尺寸/備註註記，存回再匯入也不會遺失)
+  var hkAoA = [['匯率','運台','分類','運單號','商品','商品總價(RMB)','數量','總重(kg)','台幣總價含運','單件台幣價格','','','','','','發貨日','狀態','尺寸備註']];
   DATA.haikuai.forEach(function(r){
     var st = getShipStatus(r);
     var stLabel = st === 'received' ? '已到台' : (st === 'transit' ? '已發未到' : '未發');
-    hkAoA.push([r.rate, r.shipRate, r.cat, r.tracking, r.item, r.rmb, r.qty, r.weight, r.twdTotal, r.twdUnit, '','','','','', r.shipDate || '', stLabel]);
+    hkAoA.push([r.rate, r.shipRate, r.cat, r.tracking, r.item, r.rmb, r.qty, r.weight, r.twdTotal, r.twdUnit, '','','','','', r.shipDate || '', stLabel, r.note || '']);
   });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(hkAoA), '海快');
 
@@ -1391,6 +1431,7 @@ function renderHaikuai(){
     return (r.item || '').toLowerCase().indexOf(q) > -1 ||
            (r.tracking || '').toLowerCase().indexOf(q) > -1 ||
            (r.shipDate || '').toLowerCase().indexOf(q) > -1 ||
+           (r.note || '').toLowerCase().indexOf(q) > -1 ||
            String(obj.seq).indexOf(q) > -1;
   });
   // Sort newest (bottom of Excel / highest seq) at top
@@ -1464,7 +1505,7 @@ function renderHaikuai(){
             '<option value="received" ' + (st==='received'?'selected':'') + '>已到台</option>' +
           '</select></td>' +
           '<td style="white-space:nowrap">' + esc(dateLabel) + '</td>' +
-          '<td><strong>' + esc(r.item || '—') + '</strong></td>' +
+          '<td><strong>' + esc(r.item || '—') + '</strong>' + (r.note ? '<br><button type="button" class="note-chip" data-hk-note="' + esc(r.id) + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') + '</td>' +
           '<td class="ctr"><span class="tag">' + esc(r.cat || '—') + '</span></td>' +
           '<td class="num">' + (num(r.rate) > 0 ? fmtDec(r.rate, 2) : '—') + '</td>' +
           '<td class="num">' + fmtDec(r.qty, 1) + '</td>' +
@@ -1555,6 +1596,22 @@ function renderHaikuai(){
       copyText(tsv, '已複製 A–H 欄！可直接貼進 Excel（I/J 欄公式會自動重算）');
     });
   });
+  el.querySelectorAll('[data-hk-note]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var r = DATA.haikuai.find(function(x){ return x.id === b.getAttribute('data-hk-note'); });
+      if (!r) return;
+      openModal('商品註記 / 尺寸：' + (r.item || ''),
+        '<div class="field"><label>註記內容（可修改或補充尺寸規格）</label><textarea id="mNoteEdit" class="msg-box" style="min-height:140px">' + esc(r.note || '') + '</textarea></div>',
+        function(){
+          r.note = ($('mNoteEdit').value || '').trim();
+          saveData();
+          closeModal();
+          renderHaikuai();
+          toast('已更新註記');
+        });
+      $('modalSave').textContent = '儲存註記';
+    });
+  });
   el.querySelectorAll('[data-hk-edit]').forEach(function(b){
     b.addEventListener('click', function(){
       var r = DATA.haikuai.find(function(x){ return x.id === b.getAttribute('data-hk-edit'); });
@@ -1605,6 +1662,7 @@ function openHaikuaiModal(rec){
       '<div class="field"><label>分類 (C欄｜填 2 自動匯入「朱二」)</label><input id="mHkCat" placeholder="空白 / 1 / 2 / 4 / 5" value="' + esc(r.cat) + '"></div>' +
       '<div class="field"><label>運單號 (D欄)</label><input id="mHkTrack" value="' + esc(r.tracking) + '"></div>' +
       '<div class="field"><label>發貨日 (P欄)</label><input id="mHkDate" value="' + esc(r.shipDate) + '"></div>' +
+      '<div class="field full"><label>尺寸 / 商品註記（同步 Excel 紅色註記與 R欄）</label><textarea id="mHkNote" class="msg-box" style="min-height:80px" placeholder="例如：底部 14.8×8.6、四角圓弧 7.5R...">' + esc(r.note || '') + '</textarea></div>' +
       (!isEdit ? '<div class="field full"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--accent-dark)"><input type="checkbox" id="mHkSyncZ2" style="width:auto"> 分類為「2」時，同步寫入「朱二」帳本（支出 = 台幣含運）</label></div>' : '') +
     '</div>' +
     '<div class="calc-out" id="mHkPreview"></div>';
@@ -1622,6 +1680,7 @@ function openHaikuaiModal(rec){
     target.tracking = ($('mHkTrack').value || '').trim();
     target.item = item;
     target.shipDate = ($('mHkDate').value || '').trim();
+    target.note = ($('mHkNote').value || '').trim();
     recalcHaikuaiRow(target);
     if (target.rate > 0) DATA.lastRate = target.rate;
     if (target.shipRate > 0) DATA.lastShipRate = target.shipRate;
@@ -2360,7 +2419,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=3.0').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=3.1').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
