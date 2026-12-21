@@ -238,7 +238,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v1.7</span>
+          <span class="ver-badge" id="verTop">v1.8</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -299,7 +299,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v1.7</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v1.8</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -326,7 +326,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v1.7';
+var APP_VERSION = 'v1.8';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -580,6 +580,7 @@ function parseWorkbook(wb, filename){
     if (!item && !tracking && !hasVal(r[5]) && !hasVal(r[7])) continue;
     var rec = {
       id: 'hk_' + i + '_' + Math.random().toString(36).slice(2,6),
+      seq: next.haikuai.length + 1,
       rate: num(r[0]),
       shipRate: num(r[1]),
       cat: String(r[2] == null ? '' : r[2]).trim(),
@@ -638,6 +639,7 @@ function parseWorkbook(wb, filename){
     if (!zr) continue;
     if (!hasVal(zr[0]) && !hasVal(zr[2]) && !hasVal(zr[3])) continue;
     next.zhu2.push({
+      seq: next.zhu2.length + 1,
       item: String(zr[0] || '').trim(),
       qty: hasVal(zr[1]) ? num(zr[1]) : '',
       income: num(zr[2]),
@@ -1171,7 +1173,10 @@ function renderHaikuai(){
   var unshippedCnt = 0, shippedCnt = 0;
   DATA.haikuai.forEach(function(r){ if (isShipped(r)) shippedCnt++; else unshippedCnt++; });
 
-  var filtered = DATA.haikuai.filter(function(r){
+  var filtered = DATA.haikuai.map(function(r, idx){
+    return { row: r, seq: hasVal(r.seq) ? num(r.seq) : (idx + 1) };
+  }).filter(function(obj){
+    var r = obj.row;
     var sh = isShipped(r);
     if (ui.hkShipFilter === 'unshipped' && sh) return false;
     if (ui.hkShipFilter === 'shipped' && !sh) return false;
@@ -1180,10 +1185,13 @@ function renderHaikuai(){
     if (!q) return true;
     return (r.item || '').toLowerCase().indexOf(q) > -1 ||
            (r.tracking || '').toLowerCase().indexOf(q) > -1 ||
-           (r.shipDate || '').toLowerCase().indexOf(q) > -1;
+           (r.shipDate || '').toLowerCase().indexOf(q) > -1 ||
+           String(obj.seq).indexOf(q) > -1;
   });
+  // Sort newest (bottom of Excel / highest seq) at top
+  filtered.sort(function(a, b){ return b.seq - a.seq; });
 
-  var totals = computeHaikuaiTotals(filtered);
+  var totals = computeHaikuaiTotals(filtered.map(function(x){ return x.row; }));
   var selCount = getSelectedHaikuai().length;
   var perPage = 100;
   var totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
@@ -1229,15 +1237,18 @@ function renderHaikuai(){
         '</div>' +
       '</div>' +
       '<div class="tbl-wrap"><table><thead><tr>' +
+        '<th class="ctr">序號</th>' +
         '<th class="ctr no-print" title="勾選打包回台">打包</th>' +
         '<th class="ctr no-print" title="勾選切換已發貨變色">已發</th>' +
         '<th>發貨日</th><th>商品</th><th class="ctr">分類</th><th class="num">數量</th><th class="num">重(kg)</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print">操作</th>' +
       '</tr></thead><tbody>' +
-      pageRows.map(function(r){
+      pageRows.map(function(obj){
+        var r = obj.row;
         var sh = isShipped(r);
         var sel = !!ui.hkSelected[r.id];
         var cls = sel ? 'row-selected' : (sh ? 'row-shipped' : '');
         return '<tr class="' + cls + '">' +
+          '<td class="ctr mono" style="color:var(--muted)">#' + obj.seq + '</td>' +
           '<td class="ctr no-print"><input type="checkbox" class="chk" data-hk-sel="' + esc(r.id) + '" ' + (sel?'checked':'') + ' aria-label="勾選打包"></td>' +
           '<td class="ctr no-print"><input type="checkbox" class="chk" data-hk-ship="' + esc(r.id) + '" ' + (sh?'checked':'') + ' aria-label="切換已發貨"></td>' +
           '<td style="white-space:nowrap">' + esc(r.shipDate || (sh ? '已發貨' : '—')) + '</td>' +
@@ -1400,13 +1411,23 @@ function openHaikuaiModal(rec){
     if (target.shipRate > 0) DATA.lastShipRate = target.shipRate;
     var syncedZ2 = false;
     if (!isEdit){
-      DATA.haikuai.unshift(target);
+      var maxSeq = DATA.haikuai.reduce(function(mx, x, i){
+        var s = hasVal(x.seq) ? num(x.seq) : (i + 1);
+        return s > mx ? s : mx;
+      }, 0);
+      target.seq = maxSeq + 1;
+      DATA.haikuai.push(target);
       DATA.hasData = true;
       var syncEl = $('mHkSyncZ2');
       if (target.cat === '2' && (!syncEl || syncEl.checked)){
         var lastBal = DATA.zhu2.length ? num(DATA.zhu2[DATA.zhu2.length - 1].balance) : 0;
+        var maxZSeq = DATA.zhu2.reduce(function(mx, x, i){
+          var s = hasVal(x.seq) ? num(x.seq) : (i + 1);
+          return s > mx ? s : mx;
+        }, 0);
         var expVal = round2(target.twdTotal);
         DATA.zhu2.push({
+          seq: maxZSeq + 1,
           item: target.item,
           qty: target.qty > 0 ? target.qty : '',
           income: 0,
@@ -1528,18 +1549,24 @@ function renderRawTable(rows){
 
 function renderZhu2Into(body, rerender){
   var q = (ui.ledgerQuery || '').trim().toLowerCase();
-  var rows = DATA.zhu2.filter(function(r){ return !q || (r.item || '').toLowerCase().indexOf(q) > -1; });
+  var rows = DATA.zhu2.map(function(r, idx){
+    return { row: r, seq: hasVal(r.seq) ? num(r.seq) : (idx + 1) };
+  }).filter(function(obj){
+    return !q || (obj.row.item || '').toLowerCase().indexOf(q) > -1 || String(obj.seq).indexOf(q) > -1;
+  });
+  rows.sort(function(a, b){ return b.seq - a.seq; });
   var totIn = 0, totOut = 0;
-  rows.forEach(function(r){ totIn += num(r.income); totOut += num(r.expense); });
+  rows.forEach(function(obj){ totIn += num(obj.row.income); totOut += num(obj.row.expense); });
   body.innerHTML =
     '<div class="card">' +
-      '<div class="card-head"><div><h3 class="card-title">朱二帳本（' + rows.length + ' 筆）</h3><div class="card-sub">入帳：' + fmtInt(totIn) + '｜支出：' + fmtInt(totOut) + '｜差額：' + fmtInt(totIn - totOut) + '</div></div>' +
+      '<div class="card-head"><div><h3 class="card-title">朱二帳本（' + rows.length + ' 筆）</h3><div class="card-sub">最新（原表最下方）排最上面｜入帳：' + fmtInt(totIn) + '｜支出：' + fmtInt(totOut) + '｜差額：' + fmtInt(totIn - totOut) + '</div></div>' +
       '<button type="button" class="btn btn-primary btn-sm no-print" id="btnAddZ2">+ 新增紀錄</button></div>' +
-      '<div class="filters no-print"><input type="search" class="search" id="lSearch" placeholder="搜尋明細..." value="' + esc(ui.ledgerQuery) + '"></div>' +
-      '<div class="tbl-wrap"><table><thead><tr><th>明細</th><th class="num">數量</th><th class="num">入帳</th><th class="num">台幣支出</th><th class="num">單價</th><th class="num">餘額</th><th class="ctr no-print">貼回</th></tr></thead><tbody>' +
-      rows.map(function(r){
+      '<div class="filters no-print"><input type="search" class="search" id="lSearch" placeholder="搜尋明細或序號..." value="' + esc(ui.ledgerQuery) + '"></div>' +
+      '<div class="tbl-wrap"><table><thead><tr><th class="ctr">序號</th><th>明細</th><th class="num">數量</th><th class="num">入帳</th><th class="num">台幣支出</th><th class="num">單價</th><th class="num">餘額</th><th class="ctr no-print">貼回</th></tr></thead><tbody>' +
+      rows.map(function(obj){
+        var r = obj.row;
         var tsv = [r.item, r.qty, r.income || '', r.expense || ''].join('\t');
-        return '<tr><td>' + esc(r.item) + '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num">' + (r.income?fmtInt(r.income):'') + '</td><td class="num">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num">' + fmtInt(r.balance) + '</td>' +
+        return '<tr><td class="ctr mono" style="color:var(--muted)">#' + obj.seq + '</td><td>' + esc(r.item) + '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num">' + (r.income?fmtInt(r.income):'') + '</td><td class="num">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num">' + fmtInt(r.balance) + '</td>' +
           '<td class="ctr no-print"><button type="button" class="btn btn-sm" data-lcopy="' + esc(tsv) + '">複製</button></td></tr>';
       }).join('') +
       '</tbody></table></div></div>';
@@ -1556,7 +1583,11 @@ function renderZhu2Into(body, rerender){
         var qty = $('mZ2Qty').value === '' ? '' : num($('mZ2Qty').value);
         var inc = num($('mZ2In').value), exp = num($('mZ2Out').value);
         var lastBal = DATA.zhu2.length ? num(DATA.zhu2[DATA.zhu2.length-1].balance) : 0;
-        var rec = { item: item, qty: qty, income: inc, expense: exp, unitPrice: (num(qty)>0?round2(exp/num(qty)):0), balance: round2(lastBal + inc - exp) };
+        var maxZSeq = DATA.zhu2.reduce(function(mx, x, i){
+          var s = hasVal(x.seq) ? num(x.seq) : (i + 1);
+          return s > mx ? s : mx;
+        }, 0);
+        var rec = { seq: maxZSeq + 1, item: item, qty: qty, income: inc, expense: exp, unitPrice: (num(qty)>0?round2(exp/num(qty)):0), balance: round2(lastBal + inc - exp) };
         DATA.zhu2.push(rec); DATA.hasData = true; saveData(); closeModal(); rerender();
         showCopyBanner('已新增朱二紀錄。點右側複製 A–D 欄貼回 Excel：', [item, qty, inc||'', exp||''].join('\t'));
       });
