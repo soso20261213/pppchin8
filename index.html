@@ -283,7 +283,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v3.6</span>
+          <span class="ver-badge" id="verTop">v3.7</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -345,7 +345,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v3.6</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v3.7</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -372,7 +372,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v3.6';
+var APP_VERSION = 'v3.7';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -408,6 +408,7 @@ function emptyData(){
     updatedAt: '',
     lastRate: 5.5,
     lastShipRate: 9.5,
+    shipCredit: 0,
     alipayAccount: '',
     haikuai: [],     // {id, rate, shipRate, cat, tracking, item, rmb, qty, weight, twdTotal, twdUnit, shipDate}
     addresses: [],   // {text}
@@ -1220,6 +1221,65 @@ function buildForwarderMessage(items, transport, shipDate, addrText){
   return lines.join('\n');
 }
 
+function calcChargeWeight(rawW){
+  var w = num(rawW);
+  if (w <= 0) return 0;
+  var fl = Math.floor(w);
+  var frac = w - fl;
+  // Rule: .1 or less rounds down (e.g. 11.1 -> 11), above .1 rounds up to next whole kg
+  var cw = (frac <= 0.1 + 1e-9) ? fl : Math.ceil(w);
+  return Math.max(1, cw);
+}
+function getFreightRate(transport, chargeW){
+  var cw = num(chargeW);
+  if (cw <= 0) return { rate: 0, eta: '' };
+  if (transport === '空運'){
+    if (cw <= 2) return { rate: 30, eta: '3–4 天' };
+    if (cw <= 5) return { rate: 28, eta: '3–4 天' };
+    if (cw <= 10) return { rate: 26, eta: '3–4 天' };
+    return { rate: 24, eta: '3–4 天' };
+  }
+  if (transport === '海快'){
+    if (cw <= 3) return { rate: 20, eta: '約 7 天' };
+    if (cw <= 10) return { rate: 13, eta: '約 7 天' };
+    return { rate: 9.5, eta: '約 7 天' };
+  }
+  return { rate: 0, eta: '依海運報價' };
+}
+
+function openFreightRateDialog(){
+  var curCredit = num(DATA.shipCredit);
+  var body =
+    '<div class="field" style="margin-bottom:12px">' +
+      '<label>目前所餘運資 (RMB，會存檔於本機，打包時自動扣抵)</label>' +
+      '<input id="frCredit" type="number" step="0.1" value="' + curCredit + '">' +
+    '</div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12.5px">' +
+      '<div style="padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff">' +
+        '<div style="font-weight:800;color:var(--accent-dark);margin-bottom:6px">上海海快價格（約 7 天）</div>' +
+        '<div>1–3 kg：<strong>20</strong> 元/kg</div>' +
+        '<div>4–10 kg：<strong>13</strong> 元/kg</div>' +
+        '<div>11 kg 以上：<strong>9.5</strong> 元/kg</div>' +
+      '</div>' +
+      '<div style="padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff">' +
+        '<div style="font-weight:800;color:#235fa4;margin-bottom:6px">上海空運價格（3–4 天）</div>' +
+        '<div>1–2 kg：<strong>30</strong> 元/kg</div>' +
+        '<div>3–5 kg：<strong>28</strong> 元/kg</div>' +
+        '<div>6–10 kg：<strong>26</strong> 元/kg</div>' +
+        '<div>11 kg 以上：<strong>24</strong> 元/kg</div>' +
+      '</div>' +
+    '</div>' +
+    '<p class="card-sub" style="margin:10px 0 0">計費重規則：小數 ≤ 0.1 捨去（如 11.1kg 算 11kg），超過 0.1 直接進位 1kg（如 11.2kg 算 12kg）。</p>';
+  openModal('運費價目表 & 所餘運資', body, function(){
+    DATA.shipCredit = round2($('frCredit').value);
+    saveData();
+    closeModal();
+    renderHaikuai();
+    toast('已儲存所餘運資：' + fmtDec(DATA.shipCredit, 2) + ' RMB');
+  });
+  $('modalSave').textContent = '儲存餘運資';
+}
+
 function openAlipayDialog(){
   var savedAcc = DATA.alipayAccount || '';
   var body =
@@ -1304,11 +1364,12 @@ function openShipDialog(){
   }
 
   var todayStr = todayISO().replace(/-/g, '/');
-  var sumQty = 0, sumTwd = 0, hasCat2 = false;
+  var sumQty = 0, sumTwd = 0, sumWeight = 0, hasCat2 = false;
   var nameSet = {};
   items.forEach(function(r){
     sumQty += num(r.qty);
     sumTwd += num(r.twdTotal);
+    sumWeight += num(r.weight);
     if (String(r.cat || '').trim() === '2') hasCat2 = true;
     var nm = String(r.item || '').trim();
     if (nm) nameSet[nm] = true;
@@ -1321,13 +1382,16 @@ function openShipDialog(){
     '<div class="form-grid" style="margin-bottom:10px">' +
       '<div class="field"><label>運輸方式（預設海快）</label>' +
         '<select id="sdTransport">' +
-          '<option value="海快" ' + (ui.hkTransport==='海快'?'selected':'') + '>海快</option>' +
-          '<option value="空運" ' + (ui.hkTransport==='空運'?'selected':'') + '>空運</option>' +
+          '<option value="海快" ' + (ui.hkTransport==='海快'?'selected':'') + '>海快（約7天）</option>' +
+          '<option value="空運" ' + (ui.hkTransport==='空運'?'selected':'') + '>空運（3–4天）</option>' +
           '<option value="海運" ' + (ui.hkTransport==='海運'?'selected':'') + '>海運</option>' +
         '</select>' +
       '</div>' +
       '<div class="field"><label>發貨日</label><input id="sdDate" value="' + esc(todayStr) + '"></div>' +
+      '<div class="field"><label>所餘運資 (RMB，自動存檔)</label><input id="sdCredit" type="number" step="0.1" value="' + num(DATA.shipCredit) + '"></div>' +
+      '<div class="field"><label>手動單價覆寫 (選填，海運請填)</label><input id="sdRateOverride" type="number" step="0.5" placeholder="留空自動套用價目表"></div>' +
     '</div>' +
+    '<div class="calc-out" id="sdFreightOut" style="margin-bottom:10px"></div>' +
     '<div class="field" style="margin-bottom:10px"><label>選擇收貨地址（共 ' + addrs.length + ' 筆，來自匯入的「地址」分頁）</label>' + addrHtml + '</div>' +
     '<div class="field" style="margin-bottom:8px"><label>集運訊息預覽（可直接修改後複製貼上給集運公司）</label><textarea id="sdMsg" class="msg-box"></textarea></div>' +
     '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
@@ -1407,10 +1471,28 @@ function openShipDialog(){
   }
   function refreshPreview(){
     ui.hkTransport = $('sdTransport').value;
+    var credit = round2($('sdCredit').value);
+    DATA.shipCredit = credit;
+    var cw = calcChargeWeight(sumWeight);
+    var fr = getFreightRate(ui.hkTransport, cw);
+    var ov = $('sdRateOverride').value;
+    var unitRate = (ov !== '' && num(ov) > 0) ? num(ov) : fr.rate;
+    var freightRmb = round2(cw * unitRate);
+    var needPay = round2(freightRmb - credit);
+    var warnLow = (cw > 0 && cw < 11 && (ui.hkTransport === '海快' || ui.hkTransport === '空運'))
+      ? ' <span style="color:#a82216;font-size:11px">（未滿11kg單價較高）</span>' : '';
+    var outHtml =
+      '<div><div class="co-label">實重 → 計費重' + warnLow + '</div><div class="co-val" style="font-size:15.5px">' + fmtDec(sumWeight, 2) + ' → ' + cw + ' kg</div></div>' +
+      '<div><div class="co-label">運費 (' + fmtDec(unitRate, 1) + ' 元/kg)</div><div class="co-val" style="font-size:15.5px">' + fmtDec(freightRmb, 2) + ' 元</div></div>' +
+      '<div><div class="co-label">所餘運資 (RMB)</div><div class="co-val" style="font-size:15.5px">' + fmtDec(credit, 2) + ' 元</div></div>' +
+      '<div><div class="co-label">' + (needPay > 0 ? '還需補繳 (RMB)' : '免補・剩餘運資') + '</div><div class="co-val" style="font-size:16px;color:' + (needPay > 0 ? '#b02a1d' : '#146c43') + '">' + fmtDec(Math.abs(needPay), 2) + ' 元</div></div>';
+    $('sdFreightOut').innerHTML = outHtml;
     $('sdMsg').value = buildForwarderMessage(items, ui.hkTransport, ($('sdDate').value||'').trim(), getSelectedAddrText());
   }
   $('sdTransport').addEventListener('change', refreshPreview);
   $('sdDate').addEventListener('input', refreshPreview);
+  $('sdCredit').addEventListener('input', function(){ refreshPreview(); saveData(); });
+  $('sdRateOverride').addEventListener('input', refreshPreview);
   document.querySelectorAll('input[name="sdAddr"]').forEach(function(rb){ rb.addEventListener('change', refreshPreview); });
   if ($('sdAddrManual')) $('sdAddrManual').addEventListener('input', refreshPreview);
   $('sdMarkShipped').addEventListener('change', function(){
@@ -1470,7 +1552,14 @@ function renderHaikuai(){
 
   var totals = computeHaikuaiTotals(filtered.map(function(x){ return x.row; }));
   var curRates = getLastRates();
-  var selCount = getSelectedHaikuai().length;
+  var selItems = getSelectedHaikuai();
+  var selCount = selItems.length;
+  var selRawW = 0;
+  selItems.forEach(function(x){ selRawW += num(x.weight); });
+  var selCW = calcChargeWeight(selRawW);
+  var selFR = getFreightRate(ui.hkTransport, selCW);
+  var selFreightRmb = round2(selCW * selFR.rate);
+  var selDiffRmb = round2(selFreightRmb - num(DATA.shipCredit));
   var perPage = 100;
   var totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
   if (ui.hkPage > totalPages) ui.hkPage = totalPages;
@@ -1483,13 +1572,16 @@ function renderHaikuai(){
         '<div><h3 class="card-title">海快明細（共 ' + fmtInt(filtered.length) + ' 筆）</h3>' +
         '<div class="card-sub">目前匯率：<strong>' + fmtDec(curRates.rate, 2) + '</strong>｜運台：<strong>' + fmtDec(curRates.shipRate, 2) + '</strong>｜台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg｜<span style="color:#a82216;font-weight:700">紅=已到台</span>・<span style="color:#b56509;font-weight:700">桔=已發未到</span>・<span>黑=未發</span></div></div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
+          '<button type="button" class="btn btn-sm" id="btnOpenFreight">運費表/餘資(' + fmtDec(num(DATA.shipCredit), 1) + ')</button>' +
           '<button type="button" class="btn btn-sm" id="btnOpenAlipay">支付寶代付訊息</button>' +
           '<button type="button" class="btn btn-primary btn-sm" id="btnAddHk">+ 新增海快</button>' +
         '</div>' +
       '</div>' +
       (selCount > 0 ?
         '<div class="batch-bar no-print">' +
-          '<div>已勾選打包 <strong>' + selCount + '</strong> 筆</div>' +
+          '<div>已勾選 <strong>' + selCount + '</strong> 筆｜' + fmtDec(selRawW, 2) + 'kg→<strong>' + selCW + 'kg</strong>' +
+            (selFR.rate > 0 ? '｜運費 <strong>' + fmtDec(selFreightRmb, 1) + '</strong> RMB｜' + (selDiffRmb > 0 ? '<span style="color:#b02a1d;font-weight:800">需補 ' + fmtDec(selDiffRmb, 1) + '</span>' : '<span style="color:#146c43;font-weight:800">免補(剩' + fmtDec(Math.abs(selDiffRmb), 1) + ')</span>') : '') +
+          '</div>' +
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
             '<select id="hkBarTransport" class="btn btn-sm">' +
               '<option value="海快" ' + (ui.hkTransport==='海快'?'selected':'') + '>海快</option>' +
@@ -1564,8 +1656,9 @@ function renderHaikuai(){
   el.innerHTML = html;
 
   $('btnAddHk').addEventListener('click', function(){ openHaikuaiModal(null); });
+  if ($('btnOpenFreight')) $('btnOpenFreight').addEventListener('click', openFreightRateDialog);
   if ($('btnOpenAlipay')) $('btnOpenAlipay').addEventListener('click', openAlipayDialog);
-  if ($('hkBarTransport')) $('hkBarTransport').addEventListener('change', function(){ ui.hkTransport = this.value; });
+  if ($('hkBarTransport')) $('hkBarTransport').addEventListener('change', function(){ ui.hkTransport = this.value; renderHaikuai(); });
   if ($('btnOpenShipDialog')) $('btnOpenShipDialog').addEventListener('click', openShipDialog);
   if ($('btnClearSel')) $('btnClearSel').addEventListener('click', function(){ ui.hkSelected = {}; renderHaikuai(); });
 
@@ -2642,7 +2735,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=3.6').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=3.7').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
