@@ -314,7 +314,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v4.9</span>
+          <span class="ver-badge" id="verTop">v4.10</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -378,7 +378,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v4.9</span>｜支援雙桌機私密雲端一鍵同步（防舊蓋新）</div>
+    <div>阿里貿易 <span id="verFoot">v4.10</span>｜支援雙桌機私密雲端一鍵同步（防舊蓋新）</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
@@ -405,7 +405,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.9';
+var APP_VERSION = 'v4.10';
 var STORE_KEY = 'pppchin8-data-v1';
 var SYNC_CFG_KEY = 'pppchin8-sync-cfg-v1';
 var SYNC_BAK_KEY = 'pppchin8-sync-backup-v1';
@@ -1905,6 +1905,15 @@ function openHaikuaiModal(rec){
   var prev = getLastRates();
   var r = rec || { rate: prev.rate, shipRate: prev.shipRate, cat: '', tracking: '', item: '', rmb: '', qty: 1, weight: '', shipDate: todayISO() };
   var body =
+    (!isEdit ?
+      '<div style="background:#f3fbf7;border:1.5px solid #9fd4b6;border-radius:10px;padding:9px 11px;margin-bottom:10px">' +
+        '<label style="display:block;font-size:12px;font-weight:800;color:#146c43;margin-bottom:5px">⚡ 快速貼上集運資訊（自動抓取運單號＋重量＋日期）</label>' +
+        '<div style="display:flex;gap:6px">' +
+          '<input id="mHkPasteRaw" style="flex:1;padding:7px 10px;border:1px solid #9fd4b6;border-radius:8px;background:#fff;font-size:12.5px;font-family:monospace;outline:none" placeholder="貼上如：79055868725732  weiyi600110  1.95  KG  12月19日">' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btnHkParsePaste" style="background:#1f6f52;border-color:#17553e">抓取</button>' +
+        '</div>' +
+        '<div id="mHkPasteTip" style="font-size:11.5px;color:#1c6b47;margin-top:4px;min-height:16px">貼上後自動填入，接著直接輸入「商品名稱」即可。</div>' +
+      '</div>' : '') +
     '<div class="form-grid">' +
       '<div class="field full"><label>商品名稱 (E欄)</label><input id="mHkItem" value="' + esc(r.item) + '"></div>' +
       '<div class="field"><label>匯率 (A欄，預設沿用上一筆 ' + esc(prev.rate) + ')</label><input id="mHkRate" type="number" step="0.01" value="' + esc(r.rate) + '"></div>' +
@@ -2008,6 +2017,73 @@ function openHaikuaiModal(rec){
       updatePrev();
     }
   });
+
+  function applyHkPasteRaw(){
+    var inp = $('mHkPasteRaw');
+    if (!inp) return;
+    var raw = String(inp.value || '').trim();
+    if (!raw){ $('mHkPasteTip').textContent = '請先貼上集運紀錄那一行文字'; return; }
+    var parts = raw.split(/[\t\s]+/).map(function(s){ return s.trim(); }).filter(Boolean);
+    var foundTrack = '';
+    var foundWeight = '';
+    var foundDate = '';
+
+    // 1. Tracking number: prefer 10+ digit/alnum tokens (YT..., 790..., 435...), skip pure account-like shorter words
+    var cands = parts.filter(function(p){
+      if (/kg$/i.test(p) || /公斤/.test(p) || /月/.test(p)) return false;
+      return /^[A-Za-z0-9-]{8,30}$/.test(p) && /\d{6,}/.test(p);
+    });
+    if (cands.length){
+      cands.sort(function(a, b){
+        var da = (a.match(/\d/g) || []).length;
+        var db = (b.match(/\d/g) || []).length;
+        return db - da;
+      });
+      foundTrack = cands[0];
+    }
+
+    // 2. Weight: number followed by KG / 公斤
+    var wm = raw.match(/(\d+(?:\.\d+)?)\s*(?:kg|公斤)/i);
+    if (wm){
+      foundWeight = wm[1];
+    } else {
+      for (var i = 0; i < parts.length; i++){
+        if (parts[i] === foundTrack) continue;
+        if (/^\d+(?:\.\d+)?$/.test(parts[i])){
+          var wv = parseFloat(parts[i]);
+          if (wv > 0 && wv < 10000){ foundWeight = parts[i]; break; }
+        }
+      }
+    }
+
+    // 3. Date: e.g. 12月19日 or 2026/12/19 or 12/19
+    var dmFull = raw.match(/\b(20\d{2})[\/\-年](\d{1,2})[\/\-月](\d{1,2})/);
+    var dmCN = raw.match(/(\d{1,2})月(\d{1,2})日?/);
+    if (dmFull){
+      foundDate = dmFull[1] + '/' + String(dmFull[2]).padStart(2,'0') + '/' + String(dmFull[3]).padStart(2,'0');
+    } else if (dmCN){
+      var yr = new Date().getFullYear();
+      foundDate = yr + '/' + String(dmCN[1]).padStart(2,'0') + '/' + String(dmCN[2]).padStart(2,'0');
+    }
+
+    var msgs = [];
+    if (foundTrack){ $('mHkTrack').value = foundTrack; msgs.push('運單 ' + foundTrack); }
+    if (foundWeight){ $('mHkWeight').value = foundWeight; msgs.push('重量 ' + foundWeight + ' kg'); }
+    if (foundDate){ $('mHkDate').value = foundDate; msgs.push('日期 ' + foundDate); }
+    if (msgs.length){
+      updatePrev();
+      $('mHkPasteTip').textContent = '✓ 已自動抓取：' + msgs.join('・') + '，請填寫商品名稱。';
+      toast('已抓取 ' + msgs.join('・'));
+      $('mHkItem').focus();
+    } else {
+      $('mHkPasteTip').textContent = '⚠️ 沒有辨識出運單號或重量，請確認貼上內容。';
+    }
+  }
+  if ($('btnHkParsePaste')){
+    $('btnHkParsePaste').addEventListener('click', applyHkPasteRaw);
+    $('mHkPasteRaw').addEventListener('paste', function(){ setTimeout(applyHkPasteRaw, 30); });
+    $('mHkPasteRaw').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); applyHkPasteRaw(); } });
+  }
   updatePrev();
 }
 
@@ -3215,7 +3291,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.9').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.10').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
