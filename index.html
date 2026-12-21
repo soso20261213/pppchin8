@@ -246,7 +246,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>阿里貿易</h1>
-          <span class="ver-badge" id="verTop">v2.3</span>
+          <span class="ver-badge" id="verTop">v2.4</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -307,7 +307,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>阿里貿易 <span id="verFoot">v2.3</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
+    <div>阿里貿易 <span id="verFoot">v2.4</span>｜本程式僅於本機瀏覽器運算，不上傳任何帳務資料</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；新增紀錄後可點「複製貼回 Excel」，保留公式欄位交由原檔自動計算。</div>
   </footer>
 </div>
@@ -334,7 +334,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v2.3';
+var APP_VERSION = 'v2.4';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1184,6 +1184,19 @@ function openShipDialog(){
   }
 
   var todayStr = todayISO().replace(/-/g, '/');
+  var sumQty = 0, sumTwd = 0, hasCat2 = false;
+  var nameSet = {};
+  items.forEach(function(r){
+    sumQty += num(r.qty);
+    sumTwd += num(r.twdTotal);
+    if (String(r.cat || '').trim() === '2') hasCat2 = true;
+    var nm = String(r.item || '').trim();
+    if (nm) nameSet[nm] = true;
+  });
+  var uniqNames = Object.keys(nameSet);
+  var mergedName = uniqNames.length === 1 ? uniqNames[0] : (uniqNames[0] ? uniqNames[0] + ' 等 ' + items.length + ' 筆合併' : '合併發貨 ' + items.length + ' 筆');
+  var mergedUnit = sumQty > 0 ? round2(sumTwd / sumQty) : 0;
+
   var body =
     '<div class="form-grid" style="margin-bottom:10px">' +
       '<div class="field"><label>運輸方式（預設海快）</label>' +
@@ -1197,9 +1210,19 @@ function openShipDialog(){
     '</div>' +
     '<div class="field" style="margin-bottom:10px"><label>選擇收貨地址（共 ' + addrs.length + ' 筆，來自匯入的「地址」分頁）</label>' + addrHtml + '</div>' +
     '<div class="field" style="margin-bottom:8px"><label>集運訊息預覽（可直接修改後複製貼上給集運公司）</label><textarea id="sdMsg" class="msg-box"></textarea></div>' +
-    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
       '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--accent-dark);cursor:pointer"><input type="checkbox" class="chk" id="sdMarkShipped" checked> 複製後同步標記這 ' + items.length + ' 筆為「已發未到」（桔色）</label>' +
       '<button type="button" class="btn btn-sm" id="sdDownloadTxt">下載 .txt</button>' +
+    '</div>' +
+    '<div style="padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--tray)">' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--ink)"><input type="checkbox" class="chk" id="sdSyncZ2" ' + (hasCat2 ? 'checked' : '') + '> 合併成 1 筆寫入「朱二」帳本（合計 ' + fmtInt(sumTwd) + ' 元 / ' + fmtDec(sumQty, 0) + ' 件）</label>' +
+      '<div id="sdZ2Box" style="margin-top:8px;display:' + (hasCat2 ? 'block' : 'none') + '">' +
+        '<div class="form-grid">' +
+          '<div class="field full"><label>寫入朱二明細名稱</label><input id="sdZ2Name" value="' + esc(mergedName) + '"></div>' +
+          '<div class="field"><label>合計數量</label><input id="sdZ2Qty" type="number" step="1" value="' + round2(sumQty) + '"></div>' +
+          '<div class="field"><label>合計台幣支出 (平均單價 ' + fmtDec(mergedUnit, 1) + ')</label><input id="sdZ2Twd" type="number" step="0.01" value="' + round2(sumTwd) + '"></div>' +
+        '</div>' +
+      '</div>' +
     '</div>';
 
   openModal('打包發貨通知（已選 ' + items.length + ' 筆）', body, function(){
@@ -1207,21 +1230,50 @@ function openShipDialog(){
     copyText(txt, '已複製集運訊息！可直接貼給集運公司');
     var mark = $('sdMarkShipped').checked;
     var sDate = ($('sdDate').value || '').trim();
+    var syncZ2 = $('sdSyncZ2').checked;
     if (mark){
       items.forEach(function(r){
         r.shipStatus = 'transit';
         r.shipped = true;
         if (!r.shipDate && sDate) r.shipDate = sDate;
       });
-      ui.hkSelected = {};
+    }
+    if (syncZ2){
+      var mName = ($('sdZ2Name').value || '').trim() || mergedName;
+      var mQty = num($('sdZ2Qty').value);
+      var mTwd = round2($('sdZ2Twd').value);
+      var lastBal = DATA.zhu2.length ? num(DATA.zhu2[DATA.zhu2.length - 1].balance) : 0;
+      var maxZSeq = DATA.zhu2.reduce(function(mx, x, i){
+        var s = hasVal(x.seq) ? num(x.seq) : (i + 1);
+        return s > mx ? s : mx;
+      }, 0);
+      DATA.zhu2.push({
+        seq: maxZSeq + 1,
+        item: mName,
+        shipDate: sDate,
+        qty: mQty > 0 ? mQty : '',
+        income: 0,
+        expense: mTwd,
+        unitPrice: mQty > 0 ? round2(mTwd / mQty) : 0,
+        balance: round2(lastBal - mTwd)
+      });
+    }
+    if (mark || syncZ2){
+      if (mark) ui.hkSelected = {};
       DATA.updatedAt = nowStamp();
       saveData();
     }
     closeModal();
     renderAll();
-    if (mark) toast('已複製訊息並標記 ' + items.length + ' 筆為「已發未到」（桔色）');
+    if (mark && syncZ2) toast('已複製、標記已發未到，並合併寫入「朱二」（' + fmtInt(num($('sdZ2Twd').value)) + ' 元）');
+    else if (syncZ2) toast('已複製並合併寫入「朱二」');
+    else if (mark) toast('已複製訊息並標記 ' + items.length + ' 筆為「已發未到」（桔色）');
   });
   $('modalSave').textContent = '複製並標記已發未到';
+
+  $('sdSyncZ2').addEventListener('change', function(){
+    $('sdZ2Box').style.display = this.checked ? 'block' : 'none';
+  });
 
   function getSelectedAddrText(){
     if (!addrs.length){
