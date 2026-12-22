@@ -402,7 +402,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.32';
+var APP_VERSION = 'v4.33';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2057,13 +2057,29 @@ function renderHaikuai(){
   if ($('btnOpenShipDialog')) $('btnOpenShipDialog').addEventListener('click', openShipDialog);
   if ($('btnClearSel')) $('btnClearSel').addEventListener('click', function(){ ui.hkSelected = {}; renderHaikuai(); });
 
+function bindImeSearch(el, onSearch){
+  if (!el) return;
+  var composing = false;
+  var run = function(){
+    var pos = el.value.length;
+    try { if (typeof el.selectionStart === 'number') pos = el.selectionStart; } catch(err){}
+    onSearch(el.value, pos);
+  };
+  el.addEventListener('compositionstart', function(){ composing = true; });
+  el.addEventListener('compositionend', function(){ composing = false; run(); });
+  el.addEventListener('input', function(e){
+    if (composing || (e && e.isComposing)) return;
+    run();
+  });
+}
+
   var sEl = $('hkSearch');
-  sEl.addEventListener('input', function(){
-    ui.hkQuery = sEl.value;
+  bindImeSearch(sEl, function(val, pos){
+    ui.hkQuery = val;
     ui.hkPage = 1;
     renderHaikuai();
     var ns = $('hkSearch');
-    if (ns){ ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
+    if (ns){ ns.focus(); try { ns.setSelectionRange(pos, pos); } catch(err){} }
   });
   el.querySelectorAll('[data-shf]').forEach(function(b){
     b.addEventListener('click', function(){
@@ -2496,9 +2512,9 @@ function renderAnalysis(){
 
   $('anSort').addEventListener('change', function(){ ui.anSort = this.value; renderAnalysis(); });
   var as = $('anSearch');
-  as.addEventListener('input', function(){
-    ui.anQuery = as.value; renderAnalysis();
-    var ns = $('anSearch'); if (ns){ ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
+  bindImeSearch(as, function(val, pos){
+    ui.anQuery = val; renderAnalysis();
+    var ns = $('anSearch'); if (ns){ ns.focus(); try { ns.setSelectionRange(pos, pos); } catch(err){} }
   });
   el.querySelectorAll('[data-acat]').forEach(function(b){
     b.addEventListener('click', function(){ ui.anCat = b.getAttribute('data-acat'); renderAnalysis(); });
@@ -2952,9 +2968,9 @@ function renderZhu2Into(body, rerender){
   });
   var ls = $('lSearch');
   if (ls){
-    ls.addEventListener('input', function(){
-      ui.ledgerQuery = ls.value; rerender();
-      var ns = $('lSearch'); if (ns){ ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
+    bindImeSearch(ls, function(val, pos){
+      ui.ledgerQuery = val; rerender();
+      var ns = $('lSearch'); if (ns){ ns.focus(); try { ns.setSelectionRange(pos, pos); } catch(err){} }
     });
   }
   body.querySelectorAll('[data-lcopy]').forEach(function(b){
@@ -3096,9 +3112,9 @@ function renderLedger(){
 
   var ls = $('lSearch');
   if (ls){
-    ls.addEventListener('input', function(){
-      ui.ledgerQuery = ls.value; renderLedger();
-      var ns = $('lSearch'); if (ns){ ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
+    bindImeSearch(ls, function(val, pos){
+      ui.ledgerQuery = val; renderLedger();
+      var ns = $('lSearch'); if (ns){ ns.focus(); try { ns.setSelectionRange(pos, pos); } catch(err){} }
     });
   }
   body.querySelectorAll('[data-lcopy]').forEach(function(b){
@@ -3247,9 +3263,9 @@ function renderAddresses(){
     '</div>';
   $('btnAddAddr').addEventListener('click', function(){ openAddressModal(null); });
   var s = $('addrSearch');
-  s.addEventListener('input', function(){
-    ui.addrQuery = s.value; renderAddresses();
-    var ns = $('addrSearch'); if (ns){ ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
+  bindImeSearch(s, function(val, pos){
+    ui.addrQuery = val; renderAddresses();
+    var ns = $('addrSearch'); if (ns){ ns.focus(); try { ns.setSelectionRange(pos, pos); } catch(err){} }
   });
   el.querySelectorAll('[data-acopy]').forEach(function(b){
     b.addEventListener('click', function(){
@@ -3749,7 +3765,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.32').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.33').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
