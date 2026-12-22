@@ -138,6 +138,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 .tag-cat2{background:#ffe6c2;border-color:#dfaa5b;color:#7a4100;font-weight:800}
 button.tag-cat2{min-width:34px;min-height:34px;font-family:inherit;font-size:15px;line-height:1;cursor:pointer}
 button.tag-cat2:hover{background:#ffd595}
+button.tag-cat2.noweight,button.tag-cat2.noweight:hover{background:#f1efec;border:1px dashed #a39a90;color:#6b625a}
 button.tag-cat2.sent{background:#d90000;border-color:#a80000;color:#fff}
 button.tag-cat2.sent:hover{background:#b80000}
 .row-shipped{background:#fceceb!important}
@@ -546,7 +547,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.44';
+var APP_VERSION = 'v4.45';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2126,6 +2127,7 @@ function sendToZhu2(h){
   var twd = round2(h.twdTotal), qty = round2(h.qty);
   var linked = matchZhu2().sent[h.id];
   if (linked){ openZhu2Sent(h, linked); return; }
+  if (!(num(h.weight) > 0)){ toast('還沒填重量，不能傳到朱二'); return; }
   if (!(twd > 0)){ toast('台幣金額是 0，請先填好金額再傳'); return; }
   var near = DATA.zhu2.filter(function(z){
     var zd = normYmd(z.shipDate);
@@ -2150,7 +2152,7 @@ function sendToZhu2(h){
 function openZhu2Sent(h, z){
   var sent = matchZhu2().sent;
   var merged = Object.keys(sent).filter(function(id){ return sent[id] === z; }).length > 1;
-  var twd = round2(h.twdTotal), diff = !merged && Math.abs(num(z.expense) - twd) >= 1 && twd > 0;
+  var twd = round2(h.twdTotal), diff = !merged && Math.abs(num(z.expense) - twd) >= 1 && twd > 0 && num(h.weight) > 0;
   openModal('這筆已經在朱二',
     '<div class="sync-kv"><span>朱二明細</span><strong>' + esc(z.item) + '</strong></div>' +
     '<div class="sync-kv"><span>發貨日</span><strong>' + esc(fmtMD(z.shipDate) || '還沒填') + '</strong></div>' +
@@ -2463,7 +2465,7 @@ function renderHaikuai(){
             (isPrepaidItem(r) ? '<br><span class="prepaid-chip" title="朱二已付貨款，此處僅計運費">已付貨款・僅運費</span>' : '') +
             (r.note ? (isPrepaidItem(r) ? '' : '<br>') + '<button type="button" class="note-chip" data-hk-note="' + esc(r.id) + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') +
           '</td>' +
-          '<td class="ctr">' + (String(r.cat || '').trim() === '2' ? '<button type="button" class="tag tag-cat2' + (z2Sent[r.id] ? ' sent' : '') + '" data-hk-z2="' + esc(r.id) + '" title="' + (z2Sent[r.id] ? '已在朱二，點開查看' : '點一下傳到朱二') + '" aria-label="' + (z2Sent[r.id] ? '分類 2，已在朱二' : '分類 2，傳到朱二') + '">2</button>'
+          '<td class="ctr">' + (String(r.cat || '').trim() === '2' ? '<button type="button" class="tag tag-cat2' + (z2Sent[r.id] ? ' sent' : num(r.weight) > 0 ? '' : ' noweight') + '" data-hk-z2="' + esc(r.id) + '" title="' + (z2Sent[r.id] ? '已在朱二，點開查看' : num(r.weight) > 0 ? '點一下傳到朱二' : '先填重量才能傳到朱二') + '" aria-label="' + (z2Sent[r.id] ? '分類 2，已在朱二' : num(r.weight) > 0 ? '分類 2，傳到朱二' : '分類 2，還沒填重量，不能傳到朱二') + '">2</button>'
             : String(r.cat || '').trim() ? '<span class="tag">' + esc(r.cat) + '</span>' : '') + '</td>' +
           '<td class="num">' + (num(r.rate) > 0 ? fmtDec(r.rate, 2) : '—') + '</td>' +
           '<td class="num">' + fmtDec(r.qty, 1) + '</td>' +
@@ -4519,7 +4521,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.44').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.45').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
