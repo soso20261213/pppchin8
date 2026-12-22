@@ -402,7 +402,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.34';
+var APP_VERSION = 'v4.35';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2018,7 +2018,7 @@ function renderHaikuai(){
         '<th class="ctr">序號</th>' +
         '<th class="ctr no-print" title="勾選打包回台">打包</th>' +
         '<th class="ctr no-print" title="切換狀態：未發 / 已發未到 / 已到台">狀態</th>' +
-        '<th>發貨日</th><th>商品</th><th class="ctr">分類</th><th class="num">匯率</th><th class="num">數量</th><th class="num">重(kg)</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print ops-sticky">操作</th>' +
+        '<th>發貨日</th><th>商品</th><th class="ctr">分類</th><th class="num">匯率</th><th class="num">數量</th><th class="num">重(kg)</th><th class="num">RMB單價</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print ops-sticky">操作</th>' +
       '</tr></thead><tbody>' +
       pageRows.map(function(obj){
         var r = obj.row;
@@ -2043,6 +2043,7 @@ function renderHaikuai(){
           '<td class="num">' + (num(r.rate) > 0 ? fmtDec(r.rate, 2) : '—') + '</td>' +
           '<td class="num">' + fmtDec(r.qty, 1) + '</td>' +
           '<td class="num">' + fmtDec(r.weight, 2) + '</td>' +
+          '<td class="num">' + (num(r.qty) > 0 && num(r.rmb) > 0 ? fmtDec(num(r.rmb) / num(r.qty), 3) : '—') + '</td>' +
           '<td class="num">' + fmtDec(r.rmb, 2) + '</td>' +
           '<td class="num"><strong>' + fmtInt(r.twdTotal) + '</strong></td>' +
           '<td class="num">' + fmtDec(r.twdUnit, 1) + '</td>' +
@@ -3764,7 +3765,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.34').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.35').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
