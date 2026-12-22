@@ -195,6 +195,8 @@ button.tag-cat2.sent:hover{background:#b80000}
 .z2-table tbody tr.z2-row-in td:first-child{box-shadow:inset 3px 0 0 #228658}
 .z2-table tbody tr:hover{background:#f5ebdd!important}
 .z2-table td.z2-name{font-weight:700;color:#2f1f13;max-width:340px;word-break:break-word}
+.z2-src{margin-top:2px;color:#2f1f13;font-size:12px;line-height:1.35}
+.z2-src.guess{color:#8a4f06}
 .z2-bal-neg{color:#b02a1d;font-weight:700}
 .z2-bal-pos{color:#2f1f13;font-weight:600}
 .z2-tbl-outer{width:100%}
@@ -547,7 +549,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.45';
+var APP_VERSION = 'v4.46';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2047,7 +2049,7 @@ function normYmd(v){
    依序用：手動上傳時記下的來源、同運單號的舊合併紀錄、品名＋發貨日＋金額；
    朱二沒填日期的只比品名和金額，而且兩邊筆數相同或日期只有一種才補日期，分不清就不補 */
 function matchZhu2(){
-  var sent = {}, used = [], fills = [];
+  var sent = {}, used = [], fills = [], sure = {};
   var hkById = {}, cat2 = [];
   DATA.haikuai.forEach(function(h){
     hkById[h.id] = h;
@@ -2071,7 +2073,7 @@ function matchZhu2(){
   }
   DATA.zhu2.forEach(function(z, i){
     var src = (Array.isArray(z.srcIds) ? z.srcIds : []).map(function(id){ return hkById[id]; }).filter(function(h){ return h && !sent[h.id]; });
-    if (src.length){ link(i, src); fill(i, src); }
+    if (src.length){ link(i, src); fill(i, src); src.forEach(function(h){ sure[h.id] = true; }); }
   });
   var byTrack = {}, byName = {};
   cat2.forEach(function(h){
@@ -2103,16 +2105,35 @@ function matchZhu2(){
     DATA.zhu2.forEach(function(p, j){
       if (!used[j] && !String(p.shipDate || '').trim() && Math.abs(num(p.expense) - num(z.expense)) < 1 && zhu2ProductKey(p.item) === k) peers.push(j);
     });
-    var sure = peers.length === list.length;
+    var even = peers.length === list.length;
     var oneDay = list.every(function(h){ return normYmd(h.shipDate) === normYmd(list[0].shipDate); });
     peers.forEach(function(j, n){
       used[j] = true;
       if (!list[n]) return;
       link(j, [list[n]]);
-      if (sure || oneDay) fill(j, [list[n]]);
+      if (even || oneDay) fill(j, [list[n]]);
     });
   });
-  return { sent: sent, fills: fills };
+  return { sent: sent, fills: fills, sure: sure };
+}
+/* 交易明細畫面上的序號，例如 20261535 */
+function hkSeqLabel(h){
+  return fmtSeq(hasVal(h.seq) ? h.seq : DATA.haikuai.indexOf(h) + 1, h.shipDate);
+}
+/* 每筆朱二對應的交易序號：回傳與 DATA.zhu2 同順序的 { text, sure } 或 null */
+function zhu2SrcSeqs(){
+  var m = matchZhu2(), by = new Map();
+  DATA.haikuai.forEach(function(h){
+    var z = m.sent[h.id];
+    if (!z) return;
+    if (!by.has(z)) by.set(z, { list: [], sure: true });
+    by.get(z).list.push(hkSeqLabel(h));
+    if (!m.sure[h.id]) by.get(z).sure = false;
+  });
+  return DATA.zhu2.map(function(z){
+    var x = by.get(z);
+    return x ? { text: x.list.join('、'), sure: x.sure } : null;
+  });
 }
 /* 打開或載入資料時：交易已有發貨日、朱二那筆還空著的，補上日期。只補空白，不改金額也不新增紀錄 */
 function fillZhu2Dates(){
@@ -2121,20 +2142,23 @@ function fillZhu2Dates(){
   return fills.length;
 }
 /* 按類別鍵「2」：還沒傳就寫入朱二，已經傳過就顯示那一筆 */
-function sendToZhu2(h){
+function sendToZhu2(h, force){
   var name = String(h.item || '').trim() || '（未填品名）';
   var date = parseMD(h.shipDate) || String(h.shipDate || '').trim();
   var twd = round2(h.twdTotal), qty = round2(h.qty);
-  var linked = matchZhu2().sent[h.id];
-  if (linked){ openZhu2Sent(h, linked); return; }
+  var match = matchZhu2(), linked = match.sent[h.id], seqNo = hkSeqLabel(h);
+  if (linked && !force){ openZhu2Sent(h, linked); return; }
   if (!(num(h.weight) > 0)){ toast('還沒填重量，不能傳到朱二'); return; }
   if (!(twd > 0)){ toast('台幣金額是 0，請先填好金額再傳'); return; }
-  var near = DATA.zhu2.filter(function(z){
+  // 已確定屬於別的交易序號的，不算重複
+  var others = DATA.haikuai.filter(function(x){ return match.sure[x.id]; }).map(function(x){ return match.sent[x.id]; });
+  var near = force ? null : DATA.zhu2.filter(function(z){
+    if (others.indexOf(z) > -1) return false;
     var zd = normYmd(z.shipDate);
     return num(z.expense) > 0 && zhu2ProductKey(z.item) === zhu2ProductKey(h.item) && (!zd || !date || zd === normYmd(date));
   }).pop();
-  var warn = near ? '朱二已有同品名的「' + near.item + '」' + (fmtMD(near.shipDate) || '（沒填日期）') + '、' + fmtInt(near.expense) + ' 元，這次是 ' + fmtInt(twd) + ' 元。'
-    : h.z2Synced ? '「' + name + '」之前傳過朱二，但現在朱二找不到同一筆（可能改過或刪了）。' : '';
+  var warn = near ? '朱二已有同品名的「' + near.item + '」' + (fmtMD(near.shipDate) || '（沒填日期）') + '、' + fmtInt(near.expense) + ' 元，對不到交易序號。\n這次要傳的是序號 ' + seqNo + '、' + fmtInt(twd) + ' 元。'
+    : h.z2Synced && !force ? '序號 ' + seqNo + '「' + name + '」之前傳過朱二，但現在朱二找不到同一筆（可能改過或刪了）。' : '';
   if (warn && !confirm(warn + '\n\n確定要再新增一筆到朱二嗎？')) return;
   var maxZSeq = DATA.zhu2.reduce(function(mx, z, i){ return Math.max(mx, hasVal(z.seq) ? num(z.seq) : (i + 1)); }, 0);
   DATA.zhu2.push({
@@ -2147,19 +2171,28 @@ function sendToZhu2(h){
   recalcZhu2Balances(DATA);
   saveData();
   renderHaikuai();
-  toast('已傳到朱二：' + name + '，' + fmtInt(twd) + ' 元');
+  toast('已傳到朱二：序號 ' + seqNo + ' ' + name + '，' + fmtInt(twd) + ' 元');
 }
 function openZhu2Sent(h, z){
-  var sent = matchZhu2().sent;
+  var match = matchZhu2(), sent = match.sent, sure = !!match.sure[h.id];
   var merged = Object.keys(sent).filter(function(id){ return sent[id] === z; }).length > 1;
   var twd = round2(h.twdTotal), diff = !merged && Math.abs(num(z.expense) - twd) >= 1 && twd > 0 && num(h.weight) > 0;
-  openModal('這筆已經在朱二',
+  var guess = !sure && !merged;
+  openModal(guess ? '請核對是不是同一筆' : '這筆已經在朱二',
+    '<div class="sync-kv"><span>交易序號</span><strong>' + esc(hkSeqLabel(h)) + '</strong></div>' +
+    '<div class="sync-kv"><span>交易商品</span><strong>' + esc(h.item || '') + '</strong></div>' +
     '<div class="sync-kv"><span>朱二明細</span><strong>' + esc(z.item) + '</strong></div>' +
     '<div class="sync-kv"><span>發貨日</span><strong>' + esc(fmtMD(z.shipDate) || '還沒填') + '</strong></div>' +
     '<div class="sync-kv"><span>朱二金額</span><strong>' + fmtInt(z.expense) + ' 元</strong></div>' +
     (diff ? '<div class="sync-kv"><span>交易明細現在的金額</span><strong style="color:#a82216">' + fmtInt(twd) + ' 元</strong></div>' : '') +
-    (merged ? '<p>這是合併的舊紀錄，要修改請到朱二分頁。</p>' : '<p><button type="button" class="btn btn-sm btn-warn" id="z2Undo">傳錯了，從朱二刪除這筆</button></p>'),
+    (merged ? '<p>這是合併的舊紀錄，要修改請到朱二分頁。</p>' : (guess ? '<p>這筆舊帳沒有記下交易序號，是用品名、日期、金額對到的，請確認一下。</p><p><button type="button" class="btn btn-sm" id="z2Other">不是同一筆，另外傳到朱二</button></p>' : '') +
+      '<p><button type="button" class="btn btn-sm btn-warn" id="z2Undo">傳錯了，從朱二刪除這筆</button></p>'),
     function(){
+      if (guess){
+        z.srcIds = [h.id];
+        fillZhu2Dates();
+        if (!diff){ saveData(); toast('已核對：朱二這筆是交易序號 ' + hkSeqLabel(h)); }
+      }
       if (diff){
         z.expense = twd;
         z.qty = num(h.qty) > 0 ? round2(h.qty) : z.qty;
@@ -2173,7 +2206,8 @@ function openZhu2Sent(h, z){
       closeModal();
       renderHaikuai();
     });
-  $('modalSave').textContent = diff ? '把朱二改成 ' + fmtInt(twd) + ' 元' : '知道了';
+  $('modalSave').textContent = diff ? '把朱二改成 ' + fmtInt(twd) + ' 元' : guess ? '是同一筆' : '知道了';
+  if ($('z2Other')) $('z2Other').addEventListener('click', function(){ closeModal(); sendToZhu2(h, true); });
   if ($('z2Undo')) $('z2Undo').addEventListener('click', function(){
     if (!confirm('確定從朱二刪除「' + (z.item || '') + '」（' + fmtInt(z.expense) + ' 元）？交易明細不會刪。')) return;
     DATA.zhu2 = DATA.zhu2.filter(function(x){ return x !== z; });
@@ -3022,8 +3056,9 @@ function renderZhu2Into(body, rerender){
   });
   var diff = allOut - hk2Twd;
 
+  var srcSeqs = zhu2SrcSeqs();
   var rows = DATA.zhu2.map(function(r, idx){
-    return { row: r, idx: idx, seq: hasVal(r.seq) ? num(r.seq) : (idx + 1) };
+    return { row: r, src: srcSeqs[idx], idx: idx, seq: hasVal(r.seq) ? num(r.seq) : (idx + 1) };
   }).filter(function(obj){
     return !q ||
       (obj.row.item || '').toLowerCase().indexOf(q) > -1 ||
@@ -3031,6 +3066,7 @@ function renderZhu2Into(body, rerender){
       fmtMD(obj.row.shipDate).indexOf(q) > -1 ||
       (obj.row.note || '').toLowerCase().indexOf(q) > -1 ||
       String(obj.seq).indexOf(q) > -1 ||
+      (obj.src && obj.src.text.indexOf(q) > -1) ||
       fmtSeq(obj.seq, obj.row.shipDate).indexOf(q) > -1;
   });
   rows.sort(function(a, b){ return b.seq - a.seq; });
@@ -3077,14 +3113,14 @@ function renderZhu2Into(body, rerender){
           '<span title="朱二支出 − 海快2">差額 <strong>' + (diff > 0 ? '+' : '') + fmtInt(diff) + '</strong></span>' +
           (q ? '<span>篩選 入帳 <strong>' + fmtInt(totIn) + '</strong>／支出 <strong>' + fmtInt(totOut) + '</strong></span>' : '') +
         '</div>' +
-        '<input type="search" class="search no-print" id="lSearch" placeholder="搜尋明細、日期、序號" value="' + esc(ui.ledgerQuery) + '">' +
+        '<input type="search" class="search no-print" id="lSearch" placeholder="搜尋明細、日期、交易序號" value="' + esc(ui.ledgerQuery) + '">' +
         '<div class="z2-btns no-print">' +
           '<button type="button" class="btn btn-sm" id="btnZ2SelFiltered">全選篩選</button>' +
           '<button type="button" class="btn btn-sm" id="btnZ2PrintAll">列印全部</button>' +
           '<button type="button" class="btn btn-primary btn-sm" id="btnAddZ2">+ 新增紀錄</button>' +
         '</div>' +
       '</div>' +
-      '<div class="tbl-wrap z2-tbl-outer"><table class="z2-table"><thead><tr><th class="ctr no-print" style="width:50px">請款</th><th class="ctr" style="width:90px">序號</th><th style="width:102px">發貨日</th><th>明細</th><th class="num" style="width:82px">數量</th><th class="num" style="width:104px">入帳</th><th class="num" style="width:108px">台幣支出</th><th class="num" style="width:86px">單價</th><th class="num" style="width:104px">餘額</th><th class="ctr no-print ops-sticky" style="width:100px">操作</th></tr></thead><tbody>' +
+      '<div class="tbl-wrap z2-tbl-outer"><table class="z2-table"><thead><tr><th class="ctr no-print" style="width:50px">請款</th><th class="ctr" style="width:112px">序號</th><th style="width:102px">發貨日</th><th>明細</th><th class="num" style="width:82px">數量</th><th class="num" style="width:104px">入帳</th><th class="num" style="width:108px">台幣支出</th><th class="num" style="width:86px">單價</th><th class="num" style="width:104px">餘額</th><th class="ctr no-print ops-sticky" style="width:100px">操作</th></tr></thead><tbody>' +
       rows.map(function(obj){
         var r = obj.row;
         var isSel = !!ui.z2Selected[obj.idx];
@@ -3094,7 +3130,7 @@ function renderZhu2Into(body, rerender){
         var tags = paidChip(zhu2PaidState(r));
         return '<tr class="' + rowCls + '">' +
           '<td class="ctr no-print"><input type="checkbox" class="chk" data-z2-sel="' + obj.idx + '" ' + (isSel?'checked':'') + ' aria-label="勾選請款"></td>' +
-          '<td class="ctr mono" style="color:var(--muted)">' + esc(fmtSeq(obj.seq, r.shipDate)) + '</td><td style="white-space:nowrap;color:var(--muted)"><input class="z2-date" data-z2-date="' + obj.idx + '" value="' + esc(fmtMD(r.shipDate)) + '" placeholder="月/日" autocomplete="off" aria-label="發貨日（月/日）"></td><td class="z2-name">' + esc(r.item) +
+          '<td class="ctr mono" style="color:var(--muted)">' + esc(fmtSeq(obj.seq, r.shipDate)) + (obj.src ? '<div class="z2-src no-print' + (obj.src.sure ? '"' : ' guess" title="舊帳沒記序號，用品名、日期、金額對到的，請核對"') + '>交易 ' + esc(obj.src.text) + (obj.src.sure ? '' : ' ?') + '</div>' : '') + '</td><td style="white-space:nowrap;color:var(--muted)"><input class="z2-date" data-z2-date="' + obj.idx + '" value="' + esc(fmtMD(r.shipDate)) + '" placeholder="月/日" autocomplete="off" aria-label="發貨日（月/日）"></td><td class="z2-name">' + esc(r.item) +
             (tags ? '<br>' + tags : '') +
             (r.note ? (tags ? ' ' : '<br>') + '<button type="button" class="note-chip" data-z2-note="' + obj.idx + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') +
           '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num amt-in">' + (r.income?fmtInt(r.income):'') + '</td><td class="num amt-out">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num" style="color:var(--muted)">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num ' + balCls + '">' + fmtInt(r.balance) + '</td>' +
@@ -4521,7 +4557,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.45').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.46').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
