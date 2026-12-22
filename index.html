@@ -454,6 +454,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <button type="button" class="btn" id="btnExportXlsx" title="另存為純數值報表新檔，不會覆蓋您的原始公式 Excel">匯出最新 Excel</button>
       <button type="button" class="btn" id="btnExportJson">匯出 JSON</button>
       <label class="btn" style="cursor:pointer">匯入 JSON<input type="file" id="fileImportJson" accept=".json" hidden></label>
+      <button type="button" class="btn" id="btnBackup" style="display:none">☁ 設定自動備份</button>
       <button type="button" class="btn" id="btnPrint">列印</button>
       <button type="button" class="btn btn-warn btn-sm" id="btnClearData">清空</button>
     </div>
@@ -541,7 +542,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.42';
+var APP_VERSION = 'v4.43';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -705,6 +706,7 @@ function saveData(opts){
     DATA.syncTs = Date.now();
     DATA.syncRev = Math.max(0, Math.round(num(DATA.syncRev))) + 1;
     DATA.updatedAt = nowStamp();
+    bkStamp(true);
     try {
       var sc = JSON.parse(localStorage.getItem(SYNC_CFG_KEY) || '{}');
       DATA.syncDevice = (sc && sc.deviceName ? String(sc.deviceName).trim() : '') || DATA.syncDevice || '未命名電腦';
@@ -712,6 +714,7 @@ function saveData(opts){
   }
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(DATA));
+    queueBackup();
   } catch(e){
     toast('瀏覽器儲存空間不足，請匯出 JSON 備份');
   }
@@ -4172,6 +4175,263 @@ function openSyncCfgModal(tip){
   });
 }
 
+/* ---------- 自動備份到雲端資料夾（OneDrive／Google 雲端硬碟的電腦資料夾） ----------
+   使用者選一次資料夾，之後改完資料幾秒內自動存 JSON，由雲端硬碟軟體自己上傳。
+   檔名帶這個瀏覽器的代號，多台電腦共用同一資料夾也不會互相蓋掉。 */
+var BK_KEY = 'pppchin8-backup-v1', BK_DB = 'pppchin8-backup', BK_DELAY = 3000;
+var bk = { dir: null, state: 'off', dirty: false, timer: 0, running: null, err: '' };
+function bkCfg(patch){
+  var c = {};
+  try { c = JSON.parse(localStorage.getItem(BK_KEY) || '{}') || {}; } catch(e){}
+  if (patch){
+    c = Object.assign(c, patch);
+    try { localStorage.setItem(BK_KEY, JSON.stringify(c)); } catch(e){}
+  }
+  return c;
+}
+function bkStore(mode, fn){
+  return new Promise(function(ok, no){
+    var q = indexedDB.open(BK_DB, 1);
+    q.onupgradeneeded = function(){ q.result.createObjectStore('h'); };
+    q.onerror = function(){ no(q.error); };
+    q.onsuccess = function(){
+      var db = q.result, tx = db.transaction('h', mode), req = fn(tx.objectStore('h'));
+      tx.oncomplete = function(){ db.close(); ok(req && req.result); };
+      tx.onerror = tx.onabort = function(){ db.close(); no(tx.error); };
+    };
+  });
+}
+/* 每台電腦最後改到哪（代號 → 時間），隨備份一起帶走。
+   用來分辨「別台只是比較新」還是「兩台都各自改過」，不靠兩台電腦的時鐘比先後 */
+function bkMerge(a, b){
+  var o = Object.assign({}, a || {});
+  Object.keys(b || {}).forEach(function(k){ if (num(b[k]) > num(o[k])) o[k] = num(b[k]); });
+  return o;
+}
+function bkStamp(edited){
+  var c = bkCfg();
+  if (!c.code) return;
+  var v = bkMerge(c.vec, DATA.syncVec);
+  if (edited || !v[c.code]) v[c.code] = num(DATA.syncTs);
+  DATA.syncVec = v;
+  bkCfg({ vec: v });
+}
+function bkAhead(a, b){ return Object.keys(a || {}).some(function(k){ return num(a[k]) > num((b || {})[k]); }); }
+function bkFile(name){ return 'SO里_自動備份_' + bkCfg().code + '_' + name + '.json'; }
+async function bkWrite(name, text){
+  var w = await (await bk.dir.getFileHandle(name, { create: true })).createWritable();
+  await w.write(text);
+  await w.close();
+}
+function bkHasData(){ return DATA.haikuai.length > 0 || DATA.zhu2.length > 0; }
+function bkShow(){
+  var b = $('btnBackup');
+  if (!b || typeof window.showDirectoryPicker !== 'function') return;
+  b.style.display = '';
+  var at = String(bkCfg().lastAt || ''), bad = bk.state === 'ask' || bk.state === 'fail';
+  b.textContent = bk.state === 'off' ? '☁ 設定自動備份'
+    : bk.state === 'ask' ? '☁ 備份暫停，點我恢復'
+    : bk.state === 'fail' ? '☁ 備份失敗，點我處理'
+    : (bk.running || bk.dirty) ? '☁ 備份中…'
+    : '☁ 已備份' + (at ? ' ' + (at.slice(0, 10) === nowStamp().slice(0, 10) ? at.slice(11) : at.slice(5, 10)) : '');
+  b.classList.toggle('btn-warn', bad);
+}
+function queueBackup(){
+  if (bk.state === 'off') return;
+  bk.dirty = true;
+  clearTimeout(bk.timer);
+  if (bk.state === 'on' || bk.state === 'fail') bk.timer = setTimeout(runBackup, BK_DELAY);
+  bkShow();
+}
+function runBackup(){
+  clearTimeout(bk.timer);
+  if (bk.running) return bk.running;
+  if (!bk.dir || bk.state === 'off' || bk.state === 'ask') return Promise.resolve(false);
+  // 清空後的空資料不備份，免得蓋掉好的備份
+  if (!bkHasData()){ bk.dirty = false; bkShow(); return Promise.resolve(false); }
+  bk.dirty = false;
+  bk.running = (async function(){
+    bkStamp(false);
+    var ts = num(DATA.syncTs), text = JSON.stringify(DATA, null, 2);
+    await bkWrite(bkFile('最新'), text);
+    await bkWrite(bkFile('週' + '日一二三四五六'.charAt(new Date().getDay())), text);
+    bkCfg({ lastTs: ts, lastAt: nowStamp() });
+    bk.state = 'on';
+    bk.err = '';
+    return true;
+  })().catch(function(e){
+    bk.dirty = true;
+    bk.state = e && e.name === 'NotAllowedError' ? 'ask' : 'fail';
+    bk.err = e && e.name === 'NotFoundError' ? '找不到備份資料夾，可能被移動或刪除了。' : '寫入失敗：' + ((e && e.message) || e);
+    return false;
+  }).then(function(ok){
+    bk.running = null;
+    if (ok && bk.dirty) bk.timer = setTimeout(runBackup, 300);
+    bkShow();
+    return ok;
+  });
+  bkShow();
+  return bk.running;
+}
+async function askBackupPermission(){
+  try {
+    if (await bk.dir.requestPermission({ mode: 'readwrite' }) !== 'granted') return false;
+  } catch(e){ return false; }
+  bk.state = 'on';
+  if (bk.dirty) await runBackup();
+  bkShow();
+  checkOtherDevices();
+  return true;
+}
+/* 看同一個資料夾裡有沒有別台電腦較新的備份；有就問，使用者沒按之前不動本機資料 */
+async function checkOtherDevices(){
+  if (bk.checking || bk.state !== 'on' || $('modalBg').classList.contains('open')) return;
+  bk.checking = true;
+  try {
+    var code = bkCfg().code, best = null, mine = bkHasData() ? bkMerge(bkCfg().vec, DATA.syncVec) : {};
+    for await (var ent of bk.dir.entries()){
+      var m = ent[0].match(/^SO里_自動備份_([A-Z0-9]+)_最新\.json$/);
+      if (!m || m[1] === code) continue;
+      try {
+        var d = JSON.parse(await (await ent[1].getFile()).text());
+        if (!d || !Array.isArray(d.haikuai) || !Array.isArray(d.zhu2)) continue;
+        var v = d.syncVec || {};
+        if (!v[m[1]]) v[m[1]] = num(d.syncTs);
+        d.syncVec = v;
+        if ((bkHasData() && num(d.syncTs) === num(DATA.syncTs)) || !bkAhead(v, mine)) continue;
+        if (bk.skip === m[1] + num(d.syncTs)) continue;
+        // 多台都有新資料時，優先拿包含別台修改的那份，其次拿時間較晚的
+        if (!best || bkAhead(v, best.data.syncVec) && (!bkAhead(best.data.syncVec, v) || num(d.syncTs) > num(best.data.syncTs))) best = { code: m[1], data: d };
+      } catch(e){} // 雲端硬碟還沒下載完或檔案不完整，下次再看
+    }
+    if (best && !$('modalBg').classList.contains('open')) openNewerModal(best, bkHasData() && bkAhead(mine, best.data.syncVec));
+  } catch(e){} finally { bk.checking = false; }
+}
+function openNewerModal(hit, both){
+  var d = hit.data;
+  function col(title, x){
+    return '<div class="sync-card"><h4>' + title + '</h4>' +
+      '<div class="sync-kv"><span>最後修改</span><strong>' + esc(x.updatedAt || '—') + '</strong></div>' +
+      '<div class="sync-kv"><span>交易</span><strong>' + fmtInt(x.haikuai.length) + ' 筆</strong></div>' +
+      '<div class="sync-kv"><span>朱二</span><strong>' + fmtInt(x.zhu2.length) + ' 筆</strong></div></div>';
+  }
+  bk.skip = hit.code + num(d.syncTs);
+  openModal('別台電腦有新的資料',
+    '<p style="margin:0 0 12px' + (both ? ';color:#a82216;font-weight:700' : '') + '">' + (both
+      ? '注意：兩台電腦都各自改過。載入後，這台自己改的內容不會合併進去。'
+      : '雲端資料夾裡有另一台電腦存的較新資料，要載入到這台嗎？') + '</p>' +
+    '<div class="sync-grid">' + col('這台電腦', DATA) + col('雲端（另一台）', d) + '</div>' +
+    '<p class="card-sub" style="margin:0 0 10px;font-size:14px">載入前會先把這台的資料另存成「' + esc(bkFile('載入前')) + '」。按「取消」就先不動，下次打開再問。</p>' +
+    (bkHasData() ? '<button type="button" class="btn btn-sm" id="bkKeep">用這台的就好，不再問這份</button>' : ''),
+    async function(){
+      if (bkHasData()){
+        try { await bkWrite(bkFile('載入前'), JSON.stringify(DATA, null, 2)); }
+        catch(e){ toast('這台的資料沒辦法先備份，所以沒有載入'); return; }
+      }
+      var v = bkMerge(bkMerge(bkCfg().vec, DATA.syncVec), d.syncVec);
+      DATA = Object.assign(emptyData(), d, { hasData: true, syncVec: v });
+      bkCfg({ vec: v });
+      fixPrepaidHaikuai(DATA);
+      ui.hkSelected = {};
+      ui.z2Selected = {};
+      saveData({ keepSyncMeta: true });
+      closeModal();
+      renderAll();
+      toast('已載入另一台的資料（朱二 ' + DATA.zhu2.length + ' 筆）');
+    });
+  $('modalSave').textContent = '載入雲端資料';
+  if ($('bkKeep')) $('bkKeep').addEventListener('click', function(){
+    if (!confirm('確定以這台的資料為準？另一台打開時，會問要不要改用這台的。')) return;
+    DATA.syncVec = bkMerge(DATA.syncVec, d.syncVec);
+    saveData();
+    closeModal();
+    toast('已保留這台的資料');
+  });
+}
+async function pickBackupDir(){
+  var dir;
+  try { dir = await window.showDirectoryPicker({ id: 'so-backup', mode: 'readwrite' }); }
+  catch(e){ if (e && e.name !== 'AbortError') toast('無法使用這個資料夾，請換一個'); return; }
+  if (!bkCfg().code) bkCfg({ code: Math.random().toString(36).slice(2, 6).toUpperCase() });
+  try { await bkStore('readwrite', function(st){ return st.put(dir, 'dir'); }); }
+  catch(e){ toast('瀏覽器無法記住這個資料夾，設定沒有完成'); return; }
+  bk.dir = dir;
+  bk.state = 'on';
+  bk.dirty = true;
+  closeModal();
+  if (!bkHasData()){ bk.dirty = false; bkShow(); toast('已設定，有資料後就會自動備份'); checkOtherDevices(); return; }
+  var ok = await runBackup();
+  checkOtherDevices();
+  toast(ok ? '已備份到「' + dir.name + '」，之後改完會自動存' : '備份沒有成功：' + (bk.err || '請再試一次'));
+}
+function openBackupModal(){
+  var c = bkCfg(), on = bk.state !== 'off';
+  openModal('自動備份到雲端資料夾',
+    (bk.state === 'fail' ? '<p style="color:#a82216;margin:0 0 12px">' + esc(bk.err) + '</p>' : '') +
+    (on
+      ? '<p style="margin:0 0 8px">資料夾：<strong>' + esc(bk.dir ? bk.dir.name : '') + '</strong><br>上次備份：<strong>' + esc(c.lastAt || '還沒有') + '</strong><br>檔名：SO里_自動備份_' + esc(c.code) + '_最新.json，另留最近 7 天各一份</p>'
+      : '<p style="margin:0 0 8px">選一個 OneDrive 或 Google 雲端硬碟裡的資料夾。之後改完資料幾秒內會自動存進去，再由雲端硬碟上傳。另一台電腦也選同一個資料夾，打開時就會問要不要載入較新的資料。</p>' +
+        '<p style="margin:0 0 8px">請先在雲端硬碟裡開一個新資料夾，例如「SO里備份」。瀏覽器不允許直接選桌面或文件本身。</p>') +
+    '<p class="card-sub" style="margin:0 0 12px;font-size:14px">要還原時，用上方「匯入 JSON」選備份檔。</p>' +
+    (on ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-sm" id="bkPick">換資料夾</button><button type="button" class="btn btn-sm btn-warn" id="bkStop">停止自動備份</button></div>' : ''),
+    async function(){
+      if (!on){ pickBackupDir(); return; }
+      bk.dirty = true;
+      var ok = await runBackup();
+      if (ok) closeModal();
+      toast(ok ? '已備份完成' : bkHasData() ? '備份沒有成功：' + bk.err : '目前沒有資料可備份');
+    });
+  $('modalSave').textContent = on ? '立即備份' : '選擇資料夾';
+  if (!on) return;
+  $('bkPick').addEventListener('click', pickBackupDir);
+  $('bkStop').addEventListener('click', async function(){
+    if (!confirm('確定停止自動備份？已經存好的備份檔不會刪除。')) return;
+    clearTimeout(bk.timer);
+    try { await bkStore('readwrite', function(st){ return st.delete('dir'); }); } catch(e){}
+    bk.dir = null; bk.state = 'off'; bk.dirty = false;
+    closeModal();
+    bkShow();
+    toast('已停止自動備份');
+  });
+}
+async function initBackup(){
+  if (typeof window.showDirectoryPicker !== 'function' || !window.indexedDB) return;
+  $('btnBackup').addEventListener('click', async function(){
+    if (bk.state === 'ask'){
+      toast(await askBackupPermission() ? '已恢復自動備份' : '沒有取得允許，備份仍暫停');
+      return;
+    }
+    openBackupModal();
+  });
+  // 關掉前還有沒存完的，先攔一下並立刻存
+  window.addEventListener('beforeunload', function(e){
+    if (bk.state !== 'on' || !(bk.dirty || bk.running)) return;
+    runBackup();
+    e.preventDefault();
+    e.returnValue = '';
+  });
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'hidden'){ if (bk.state === 'on' && bk.dirty) runBackup(); }
+    else checkOtherDevices();
+  });
+  try { bk.dir = await bkStore('readonly', function(st){ return st.get('dir'); }) || null; } catch(e){}
+  if (bk.dir){
+    var perm = 'prompt';
+    try { perm = await bk.dir.queryPermission({ mode: 'readwrite' }); } catch(e){}
+    bk.state = perm === 'granted' ? 'on' : 'ask';
+    bk.dirty = bkHasData() && num(DATA.syncTs) !== num(bkCfg().lastTs);
+    if (bk.state === 'on' && bk.dirty) bk.timer = setTimeout(runBackup, BK_DELAY);
+    // 重開後瀏覽器要再按一次允許：第一次點畫面時就跳出來，不必自己找按鈕
+    if (bk.state === 'ask') document.addEventListener('click', function once(e){
+      if (e.target.closest && e.target.closest('#xian-gate')) return;
+      document.removeEventListener('click', once);
+      if (bk.state === 'ask' && !(e.target.closest && e.target.closest('#btnBackup'))) askBackupPermission();
+    });
+  }
+  bkShow();
+  checkOtherDevices();
+}
+
 /* ---------- Events ---------- */
 function bindEvents(){
   document.querySelectorAll('#mainTabs .tab').forEach(function(b){
@@ -4243,7 +4503,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.42').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.43').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
@@ -4254,6 +4514,7 @@ initGate();
 loadData();
 bindEvents();
 renderAll();
+initBackup();
 
 })();
 </script>
