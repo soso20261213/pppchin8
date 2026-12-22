@@ -402,7 +402,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.29';
+var APP_VERSION = 'v4.30';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1654,7 +1654,7 @@ function openAlipayDialog(){
     var q = num($('apQty').value);
     var u = num($('apUnit').value);
     var tot = round2(q * u);
-    var fee = tot > 0 ? Math.ceil(tot * 0.006 - 1e-9) : 0;
+    var fee = tot > 0 ? round2(tot * 0.006) : 0;
     var net = round2(tot - fee);
     var keepShip = $('apKeepShip').checked;
     var toAlipay = $('apToAlipay').checked;
@@ -1678,10 +1678,10 @@ function openAlipayDialog(){
     var msg = head;
     if (keepShip && toAlipay){
       msg += '\n部分請幫我存餘運資，其餘請扣除手續費(0.6%)後幫我轉到' + accTxt + '感謝';
-      msg += '\n（若全轉：手續費約' + fee + '，實轉約' + net + '）';
+      msg += '\n（若全轉：手續費' + fee + '，實轉' + net + '）';
     } else if (toAlipay){
       msg += '\n請扣除手續費(0.6%)後幫我轉到' + accTxt + '感謝';
-      msg += '\n（手續費約' + fee + '，實轉約' + net + '）';
+      msg += '\n（手續費' + fee + '，實轉' + net + '）';
     } else if (keepShip){
       msg += '\n請幫我存餘運資感謝';
     }
@@ -3749,7 +3749,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.29').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.30').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
