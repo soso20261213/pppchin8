@@ -549,7 +549,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.51';
+var APP_VERSION = 'v4.52';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1963,7 +1963,7 @@ function carryZhu2Meta(oldRows, newRows, oldHk, newHk){
     if (!o) return;
     ['tracking','prepaid'].forEach(function(k){ if (o[k] !== undefined) r[k] = o[k]; });
     var ids = (Array.isArray(o.srcIds) ? o.srcIds : []).map(function(id){ return newId[id]; }).filter(Boolean);
-    if (ids.length) r.srcIds = ids;
+    if (ids.length || (Array.isArray(o.srcIds) && !o.srcIds.length)) r.srcIds = ids;
   });
 }
 /* 找出朱二裡「已付款卻連貨款一起計價」的紀錄。只認金額剛好等於全額的，避免動到手填金額 */
@@ -2056,6 +2056,10 @@ function recentDate(v){
 /* 對應「交易明細分類 2」和「朱二」：回傳 { sent: 交易 id → 朱二紀錄, sure: 確定對應的, dups: 重複傳送的 }。只核對，不改資料。
    依序用：手動上傳時記下的來源、同運單號的舊合併紀錄、品名＋發貨日＋金額；
    朱二沒填日期的只比品名和金額 */
+var AUTO_SEQ_MAX = 1530; // 清單序號 20261530（含）以前的舊帳，自動對到就算數，不必逐筆核對
+function isAutoSeq(h){
+  return (hasVal(h.seq) ? num(h.seq) : DATA.haikuai.indexOf(h) + 1) <= AUTO_SEQ_MAX;
+}
 function matchZhu2(){
   var sent = {}, used = [], sure = {}, dups = [];
   var hkById = {}, cat2 = [];
@@ -2073,6 +2077,8 @@ function matchZhu2(){
     return Math.abs(e - num(h.twdTotal)) < 1 || (isPrepaidItem(h) && Math.abs(e - haikuaiFullTwd(h)) < 1);
   }
   DATA.zhu2.forEach(function(z, i){
+    // 使用者把清單序號清空過：就是別的費用，不再自動對
+    if (Array.isArray(z.srcIds) && !z.srcIds.length){ used[i] = true; return; }
     var all = (Array.isArray(z.srcIds) ? z.srcIds : []).map(function(id){ return hkById[id]; }).filter(Boolean);
     var src = all.filter(function(h){ return !sent[h.id]; });
     // 同一筆交易已經有別的朱二紀錄了：這筆就是重複傳送
@@ -2114,6 +2120,16 @@ function matchZhu2(){
       if (!list[n]) return;
       link(j, [list[n]]);
     });
+  });
+  // 舊帳品名常多寫或少寫括號說明：數量和金額都相同、品名一個包含另一個，就是同一筆
+  DATA.zhu2.forEach(function(z, i){
+    var a = cleanProductName(z.item).replace(/\s+/g, '');
+    if (used[i] || !(num(z.expense) > 0) || a.length < 2) return;
+    var hit = free(cat2).filter(function(h){
+      var b = cleanProductName(h.item).replace(/\s+/g, '');
+      return isAutoSeq(h) && b.length > 1 && num(h.qty) === num(z.qty) && sameAmt(z, h) && nearDate(z.shipDate, h.shipDate) && (a.indexOf(b) > -1 || b.indexOf(a) > -1);
+    })[0];
+    if (hit) link(i, [hit]);
   });
   // 交易改回「未發」日期會清空，朱二那筆還留著日期：45 天內、同品名同金額的仍算同一筆
   DATA.zhu2.forEach(function(z, i){
@@ -2169,7 +2185,7 @@ function zhu2SrcSeqs(){
     if (!z) return;
     if (!by.has(z)) by.set(z, { list: [], sure: true });
     by.get(z).list.push(hkSeqLabel(h));
-    if (!m.sure[h.id]) by.get(z).sure = false;
+    if (!m.sure[h.id] && !isAutoSeq(h)) by.get(z).sure = false;
   });
   var dup = new Map();
   m.dups.forEach(function(d){ dup.set(d.extra, hkSeqLabel(d.hk)); });
@@ -2249,7 +2265,7 @@ function openZhu2Sent(h, z){
   var match = matchZhu2(), sent = match.sent, sure = !!match.sure[h.id];
   var merged = Object.keys(sent).filter(function(id){ return sent[id] === z; }).length > 1;
   var twd = round2(h.twdTotal), diff = !merged && Math.abs(num(z.expense) - twd) >= 1 && twd > 0 && num(h.weight) > 0;
-  var guess = !sure && !merged;
+  var guess = !sure && !merged && !(isAutoSeq(h) && sent[h.id] === z);
   openModal(guess ? '請核對是不是同一筆' : '這筆已經在朱二',
     '<div class="sync-kv"><span>清單序號</span><strong>' + esc(hkSeqLabel(h)) + '</strong></div>' +
     '<div class="sync-kv"><span>交易商品</span><strong>' + esc(h.item || '') + '</strong></div>' +
@@ -2571,7 +2587,7 @@ function renderHaikuai(){
             (isPrepaidItem(r) ? '<br><span class="prepaid-chip" title="朱二已付貨款，此處僅計運費">已付貨款・僅運費</span>' : '') +
             (r.note ? (isPrepaidItem(r) ? '' : '<br>') + '<button type="button" class="note-chip" data-hk-note="' + esc(r.id) + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') +
           '</td>' +
-          '<td class="ctr">' + (String(r.cat || '').trim() === '2' ? '<button type="button" class="tag tag-cat2' + (z2Sent[r.id] ? ' sent' : num(r.weight) > 0 ? '' : ' noweight') + '" data-hk-z2="' + esc(r.id) + '" title="' + (z2Sent[r.id] ? (z2Match.sure[r.id] ? '已在朱二，點開查看' : '朱二有相同的紀錄，點開核對') : num(r.weight) > 0 ? '點一下傳到朱二' : '先填重量才能傳到朱二') + '" aria-label="' + (z2Sent[r.id] ? '分類 2，已在朱二' : num(r.weight) > 0 ? '分類 2，傳到朱二' : '分類 2，還沒填重量，不能傳到朱二') + '">2' + (z2Sent[r.id] && !z2Match.sure[r.id] && st !== 'received' ? '?' : '') + '</button>'
+          '<td class="ctr">' + (String(r.cat || '').trim() === '2' ? '<button type="button" class="tag tag-cat2' + (z2Sent[r.id] ? ' sent' : num(r.weight) > 0 ? '' : ' noweight') + '" data-hk-z2="' + esc(r.id) + '" title="' + (z2Sent[r.id] ? (z2Match.sure[r.id] || isAutoSeq(r) ? '已在朱二，點開查看' : '朱二有相同的紀錄，點開核對') : num(r.weight) > 0 ? '點一下傳到朱二' : '先填重量才能傳到朱二') + '" aria-label="' + (z2Sent[r.id] ? '分類 2，已在朱二' : num(r.weight) > 0 ? '分類 2，傳到朱二' : '分類 2，還沒填重量，不能傳到朱二') + '">2' + (z2Sent[r.id] && !z2Match.sure[r.id] && st !== 'received' && !isAutoSeq(r) ? '?' : '') + '</button>'
             : String(r.cat || '').trim() ? '<span class="tag">' + esc(r.cat) + '</span>' : '') + '</td>' +
           '<td class="num">' + (num(r.rate) > 0 ? fmtDec(r.rate, 2) : '—') + '</td>' +
           '<td class="num">' + fmtDec(r.qty, 1) + '</td>' +
@@ -4386,7 +4402,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.51').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.52').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
