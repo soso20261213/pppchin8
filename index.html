@@ -314,7 +314,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div>
         <div class="brand-title">
           <h1>SO里</h1>
-          <span class="ver-badge" id="verTop">v4.26</span>
+          <span class="ver-badge" id="verTop">v4.27</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -374,7 +374,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>SO里 <span id="verFoot">v4.26</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
+    <div>SO里 <span id="verFoot">v4.27</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
@@ -401,7 +401,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.26';
+var APP_VERSION = 'v4.27';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1964,6 +1964,7 @@ function renderHaikuai(){
         '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
           '<button type="button" class="btn btn-sm" id="btnOpenFreight">運費表/餘資(' + fmtDec(num(DATA.shipCredit), 1) + ')</button>' +
           '<button type="button" class="btn btn-sm" id="btnOpenAlipay">支付寶代付訊息</button>' +
+          '<button type="button" class="btn btn-sm" id="btnBatchWeight">批次補重量</button>' +
           '<button type="button" class="btn btn-primary btn-sm" id="btnAddHk">+ 新增交易</button>' +
         '</div>' +
       '</div>' +
@@ -2048,6 +2049,7 @@ function renderHaikuai(){
   el.innerHTML = html;
 
   $('btnAddHk').addEventListener('click', function(){ openHaikuaiModal(null); });
+  if ($('btnBatchWeight')) $('btnBatchWeight').addEventListener('click', openBatchWeightModal);
   if ($('btnOpenFreight')) $('btnOpenFreight').addEventListener('click', openFreightRateDialog);
   if ($('btnOpenAlipay')) $('btnOpenAlipay').addEventListener('click', openAlipayDialog);
   if ($('hkBarTransport')) $('hkBarTransport').addEventListener('change', function(){ ui.hkTransport = this.value; renderHaikuai(); });
@@ -2154,6 +2156,119 @@ function getLastRates(){
   return { rate: lr > 0 ? lr : 5.5, shipRate: ls > 0 ? ls : 9.5 };
 }
 
+function parseForwarderLine(line){
+  var raw = String(line || '').trim();
+  if (!raw) return { tracking: '', weight: '', date: '' };
+  var parts = raw.split(/[\t\s]+/).map(function(s){ return s.trim(); }).filter(Boolean);
+  var foundTrack = '';
+  var foundWeight = '';
+  var foundDate = '';
+
+  var cands = parts.filter(function(p){
+    if (/kg$/i.test(p) || /公斤/.test(p) || /月/.test(p)) return false;
+    return /^[A-Za-z0-9-]{8,30}$/.test(p) && /\d{6,}/.test(p);
+  });
+  if (cands.length){
+    cands.sort(function(a, b){
+      var da = (a.match(/\d/g) || []).length;
+      var db = (b.match(/\d/g) || []).length;
+      return db - da;
+    });
+    foundTrack = cands[0];
+  }
+
+  var wm = raw.match(/(\d+(?:\.\d+)?)\s*(?:kg|公斤)/i);
+  if (wm){
+    foundWeight = wm[1];
+  } else {
+    for (var i = 0; i < parts.length; i++){
+      if (parts[i] === foundTrack) continue;
+      if (/^\d+(?:\.\d+)?$/.test(parts[i])){
+        var wv = parseFloat(parts[i]);
+        if (wv > 0 && wv < 10000){ foundWeight = parts[i]; break; }
+      }
+    }
+  }
+
+  var dmFull = raw.match(/\b(20\d{2})[\/\-年](\d{1,2})[\/\-月](\d{1,2})/);
+  var dmCN = raw.match(/(\d{1,2})月(\d{1,2})日?/);
+  if (dmFull){
+    foundDate = dmFull[1] + '/' + String(dmFull[2]).padStart(2,'0') + '/' + String(dmFull[3]).padStart(2,'0');
+  } else if (dmCN){
+    var yr = new Date().getFullYear();
+    foundDate = yr + '/' + String(dmCN[1]).padStart(2,'0') + '/' + String(dmCN[2]).padStart(2,'0');
+  }
+  return { tracking: foundTrack, weight: foundWeight, date: foundDate };
+}
+
+function findHaikuaiByTracking(track){
+  var t = String(track || '').trim().toLowerCase();
+  if (!t) return null;
+  for (var i = DATA.haikuai.length - 1; i >= 0; i--){
+    var rt = String(DATA.haikuai[i].tracking || '').trim().toLowerCase();
+    if (rt && (rt === t || rt.indexOf(t) > -1 || t.indexOf(rt) > -1)){
+      return DATA.haikuai[i];
+    }
+  }
+  return null;
+}
+
+function openBatchWeightModal(){
+  var body =
+    '<div class="field" style="margin-bottom:8px">' +
+      '<label>貼上集運公司給的單行或多行明細（自動比對「運單號」並補上重量）</label>' +
+      '<textarea id="bwRaw" class="msg-box" style="min-height:150px"></textarea>' +
+    '</div>' +
+    '<div id="bwPreview" style="font-size:12.5px;color:var(--muted);min-height:20px">貼上後會自動比對既有運單號，不會重複新增紀錄。</div>';
+  openModal('批次比對運單號補重量', body, function(){
+    var lines = String($('bwRaw').value || '').split(/\r?\n/).map(function(s){ return s.trim(); }).filter(Boolean);
+    if (!lines.length){ toast('請先貼上集運資料'); return; }
+    var updated = 0, notFound = 0;
+    lines.forEach(function(ln){
+      var p = parseForwarderLine(ln);
+      if (!p.tracking || !p.weight) return;
+      var hit = findHaikuaiByTracking(p.tracking);
+      if (hit){
+        hit.weight = num(p.weight);
+        recalcHaikuaiRow(hit);
+        updated++;
+      } else {
+        notFound++;
+      }
+    });
+    if (updated > 0){
+      DATA.updatedAt = nowStamp();
+      saveData();
+      closeModal();
+      renderAll();
+      toast('已自動補上 ' + updated + ' 筆重量並重算台幣' + (notFound ? '（' + notFound + ' 筆未找到運單號）' : ''));
+    } else {
+      toast('沒有比對到既有運單號，請確認內容');
+    }
+  });
+  $('modalSave').textContent = '自動補上重量';
+
+  function refreshBw(){
+    var lines = String($('bwRaw').value || '').split(/\r?\n/).map(function(s){ return s.trim(); }).filter(Boolean);
+    if (!lines.length){ $('bwPreview').textContent = '貼上後會自動比對既有運單號，不會重複新增紀錄。'; return; }
+    var html = [];
+    lines.forEach(function(ln){
+      var p = parseForwarderLine(ln);
+      if (!p.tracking){ return; }
+      var hit = findHaikuaiByTracking(p.tracking);
+      if (hit && p.weight){
+        html.push('<div style="color:#146c43">✓ <strong>' + esc(p.tracking) + '</strong> → ' + esc(hit.item) + '（' + fmtDec(hit.weight, 2) + ' → <strong>' + esc(p.weight) + ' kg</strong>）</div>');
+      } else if (hit){
+        html.push('<div style="color:#8a4f06">△ ' + esc(p.tracking) + ' → 找到「' + esc(hit.item) + '」，但未抓到重量</div>');
+      } else {
+        html.push('<div style="color:#a82216">✕ ' + esc(p.tracking) + ' → 查無此運單號' + (p.weight ? '（' + esc(p.weight) + ' kg）' : '') + '</div>');
+      }
+    });
+    $('bwPreview').innerHTML = html.length ? html.join('') : '尚未辨識出運單號與重量。';
+  }
+  $('bwRaw').addEventListener('input', refreshBw);
+}
+
 function openHaikuaiModal(rec){
   var isEdit = !!rec;
   var prev = getLastRates();
@@ -2163,7 +2278,7 @@ function openHaikuaiModal(rec){
       '<div style="background:#f3fbf7;border:1.5px solid #9fd4b6;border-radius:10px;padding:9px 11px;margin-bottom:10px">' +
         '<label style="display:block;font-size:12px;font-weight:800;color:#146c43;margin-bottom:5px">⚡ 快速貼上集運資訊（自動抓取運單號＋重量）</label>' +
         '<div style="display:flex;gap:6px">' +
-          '<input id="mHkPasteRaw" style="flex:1;padding:7px 10px;border:1px solid #9fd4b6;border-radius:8px;background:#fff;font-size:12.5px;font-family:monospace;outline:none" placeholder="貼上如：79055868725732  weiyi600110  1.95  KG  12月19日">' +
+          '<input id="mHkPasteRaw" style="flex:1;padding:7px 10px;border:1px solid #9fd4b6;border-radius:8px;background:#fff;font-size:12.5px;font-family:monospace;outline:none" placeholder="">' +
           '<button type="button" class="btn btn-primary btn-sm" id="btnHkParsePaste" style="background:#1f6f52;border-color:#17553e">抓取</button>' +
         '</div>' +
         '<div id="mHkPasteTip" style="font-size:11.5px;color:#1c6b47;margin-top:4px;min-height:16px">貼上後自動填入運單號與重量（日期為上海入倉日，不會填入發貨日，新單維持「未發」）。</div>' +
@@ -2175,7 +2290,7 @@ function openHaikuaiModal(rec){
       '<div class="field"><label>RMB 總價 (F欄)</label><input id="mHkRmb" type="number" step="0.01" value="' + esc(r.rmb) + '"></div>' +
       '<div class="field"><label>總重量 kg (H欄)</label><input id="mHkWeight" type="number" step="0.01" value="' + esc(r.weight) + '"></div>' +
       '<div class="field"><label>數量 (G欄)</label><input id="mHkQty" type="number" step="1" value="' + esc(r.qty) + '"></div>' +
-      '<div class="field"><label>分類 (C欄｜填 2 自動匯入「朱二」)</label><input id="mHkCat" placeholder="空白 / 1 / 2 / 4 / 5" value="' + esc(r.cat) + '"></div>' +
+      '<div class="field"><label>分類 (C欄｜填 2 自動匯入「朱二」)</label><input id="mHkCat" placeholder="" value="' + esc(r.cat) + '"></div>' +
       '<div class="field"><label>運單號 (D欄)</label><input id="mHkTrack" value="' + esc(r.tracking) + '"></div>' +
       '<div class="field"><label>發貨日 (P欄)</label><input id="mHkDate" value="' + esc(r.shipDate) + '"></div>' +
       '<div class="field full"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:#1d5488"><input type="checkbox" class="chk" id="mHkPrepaid" ' + (isPrepaidItem(r) ? 'checked' : '') + '> 朱二已自行付完人民幣貨款（台幣只算運費）</label></div>' +
@@ -2281,58 +2396,46 @@ function openHaikuaiModal(rec){
     if (!inp) return;
     var raw = String(inp.value || '').trim();
     if (!raw){ $('mHkPasteTip').textContent = '請先貼上集運紀錄那一行文字'; return; }
-    var parts = raw.split(/[\t\s]+/).map(function(s){ return s.trim(); }).filter(Boolean);
-    var foundTrack = '';
-    var foundWeight = '';
-    var foundDate = '';
+    var parsed = parseForwarderLine(raw);
+    var foundTrack = parsed.tracking;
+    var foundWeight = parsed.weight;
+    var foundDate = parsed.date;
 
-    // 1. Tracking number: prefer 10+ digit/alnum tokens (YT..., 790..., 435...), skip pure account-like shorter words
-    var cands = parts.filter(function(p){
-      if (/kg$/i.test(p) || /公斤/.test(p) || /月/.test(p)) return false;
-      return /^[A-Za-z0-9-]{8,30}$/.test(p) && /\d{6,}/.test(p);
-    });
-    if (cands.length){
-      cands.sort(function(a, b){
-        var da = (a.match(/\d/g) || []).length;
-        var db = (b.match(/\d/g) || []).length;
-        return db - da;
-      });
-      foundTrack = cands[0];
-    }
-
-    // 2. Weight: number followed by KG / 公斤
-    var wm = raw.match(/(\d+(?:\.\d+)?)\s*(?:kg|公斤)/i);
-    if (wm){
-      foundWeight = wm[1];
-    } else {
-      for (var i = 0; i < parts.length; i++){
-        if (parts[i] === foundTrack) continue;
-        if (/^\d+(?:\.\d+)?$/.test(parts[i])){
-          var wv = parseFloat(parts[i]);
-          if (wv > 0 && wv < 10000){ foundWeight = parts[i]; break; }
-        }
-      }
-    }
-
-    // 3. Date: e.g. 12月19日 or 2026/12/19 or 12/19
-    var dmFull = raw.match(/\b(20\d{2})[\/\-年](\d{1,2})[\/\-月](\d{1,2})/);
-    var dmCN = raw.match(/(\d{1,2})月(\d{1,2})日?/);
-    if (dmFull){
-      foundDate = dmFull[1] + '/' + String(dmFull[2]).padStart(2,'0') + '/' + String(dmFull[3]).padStart(2,'0');
-    } else if (dmCN){
-      var yr = new Date().getFullYear();
-      foundDate = yr + '/' + String(dmCN[1]).padStart(2,'0') + '/' + String(dmCN[2]).padStart(2,'0');
-    }
+    var curTrack = String($('mHkTrack').value || '').trim();
+    var existingHit = foundTrack ? findHaikuaiByTracking(foundTrack) : null;
 
     var msgs = [];
+    // If modal already has a matching tracking number, keep item/price and just fill weight!
+    if (foundTrack && curTrack && curTrack.toLowerCase() === foundTrack.toLowerCase() && foundWeight){
+      $('mHkWeight').value = foundWeight;
+      updatePrev();
+      $('mHkPasteTip').textContent = '✓ 運單號相符，已保留原本品名與價格，並自動填入重量 ' + foundWeight + ' kg。';
+      toast('已補上重量 ' + foundWeight + ' kg');
+      return;
+    }
+
     if (foundTrack){ $('mHkTrack').value = foundTrack; msgs.push('運單 ' + foundTrack); }
     if (foundWeight){ $('mHkWeight').value = foundWeight; msgs.push('重量 ' + foundWeight + ' kg'); }
     if (msgs.length){
       updatePrev();
       var dateNote = foundDate ? '（上海入倉日 ' + foundDate + '，不填入發貨日）' : '';
-      $('mHkPasteTip').textContent = '✓ 已自動抓取：' + msgs.join('・') + dateNote + '，請填寫商品名稱。';
+      if (existingHit && foundWeight){
+        $('mHkPasteTip').innerHTML = '✓ 偵測到已建檔包裹「<strong>' + esc(existingHit.item) + '</strong>」（原重量 ' + fmtDec(existingHit.weight, 2) + ' kg） ' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btnHkUpdateHitWeight" style="margin-left:4px;background:#1f6f52;border-color:#17553e">直接補進該筆重量</button>';
+        $('btnHkUpdateHitWeight').addEventListener('click', function(){
+          existingHit.weight = num(foundWeight);
+          recalcHaikuaiRow(existingHit);
+          DATA.updatedAt = nowStamp();
+          saveData();
+          closeModal();
+          renderAll();
+          toast('已幫「' + existingHit.item + '」補上重量 ' + foundWeight + ' kg 並重算台幣！');
+        });
+      } else {
+        $('mHkPasteTip').textContent = '✓ 已自動抓取：' + msgs.join('・') + dateNote + (String($('mHkItem').value || '').trim() ? '。' : '，請填寫商品名稱。');
+        if (!String($('mHkItem').value || '').trim()) $('mHkItem').focus();
+      }
       toast('已抓取 ' + msgs.join('・'));
-      $('mHkItem').focus();
     } else {
       $('mHkPasteTip').textContent = '⚠️ 沒有辨識出運單號或重量，請確認貼上內容。';
     }
@@ -3645,7 +3748,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.26').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.27').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
