@@ -549,7 +549,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.52';
+var APP_VERSION = 'v4.53';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2061,7 +2061,7 @@ function isAutoSeq(h){
   return (hasVal(h.seq) ? num(h.seq) : DATA.haikuai.indexOf(h) + 1) <= AUTO_SEQ_MAX;
 }
 function matchZhu2(){
-  var sent = {}, used = [], sure = {}, dups = [];
+  var sent = {}, used = [], held = [], sure = {}, dups = []; // held：同品名那組已分配完、還沒對到的，留給後面用金額對
   var hkById = {}, cat2 = [];
   DATA.haikuai.forEach(function(h){
     hkById[h.id] = h;
@@ -2116,20 +2116,55 @@ function matchZhu2(){
       if (!used[j] && !String(p.shipDate || '').trim() && Math.abs(num(p.expense) - num(z.expense)) < 1 && zhu2ProductKey(p.item) === k) peers.push(j);
     });
     peers.forEach(function(j, n){
-      used[j] = true;
-      if (!list[n]) return;
-      link(j, [list[n]]);
+      if (list[n]) link(j, [list[n]]);
+      else held[j] = true;
     });
   });
   // 舊帳品名常多寫或少寫括號說明：數量和金額都相同、品名一個包含另一個，就是同一筆
+  var plain = {};
+  cat2.forEach(function(h){ plain[h.id] = cleanProductName(h.item).replace(/\s+/g, ''); });
   DATA.zhu2.forEach(function(z, i){
+    if (used[i] || !(num(z.expense) > 0)) return;
     var a = cleanProductName(z.item).replace(/\s+/g, '');
-    if (used[i] || !(num(z.expense) > 0) || a.length < 2) return;
-    var hit = free(cat2).filter(function(h){
-      var b = cleanProductName(h.item).replace(/\s+/g, '');
-      return isAutoSeq(h) && b.length > 1 && num(h.qty) === num(z.qty) && sameAmt(z, h) && nearDate(z.shipDate, h.shipDate) && (a.indexOf(b) > -1 || b.indexOf(a) > -1);
+    if (a.length < 2) return;
+    var hit = cat2.filter(function(h){
+      var b = plain[h.id];
+      return !sent[h.id] && isAutoSeq(h) && b.length > 1 && num(h.qty) === num(z.qty) && sameAmt(z, h) && nearDate(z.shipDate, h.shipDate) && (a.indexOf(b) > -1 || b.indexOf(a) > -1);
     })[0];
     if (hit) link(i, [hit]);
+  });
+  // 舊帳兩邊是手動輸入的，品名會不同：金額相同就算對到。
+  // 為了避開碰巧同價的，序號要落在前後幾筆已對到的附近；同金額有好幾筆、分不清的就留白
+  var owner = new Map();
+  DATA.haikuai.forEach(function(h, n){
+    if (sent[h.id] && isAutoSeq(h)) owner.set(sent[h.id], hasVal(h.seq) ? num(h.seq) : n + 1);
+  });
+  var marks = [];
+  DATA.zhu2.forEach(function(z, i){ if (owner.has(z)) marks.push({ i: i, seq: owner.get(z) }); });
+  var restZ = [];
+  DATA.zhu2.forEach(function(z, i){
+    if (used[i] || !(num(z.expense) > 0) || !marks.length) return;
+    var near = marks.filter(function(m){ return m.i < i; }).slice(-4).concat(marks.filter(function(m){ return m.i > i; }).slice(0, 4))
+      .map(function(m){ return m.seq; }).sort(function(a, b){ return a - b; });
+    var mid = near[Math.floor(near.length / 2)];
+    var list = cat2.filter(function(h){
+      return !sent[h.id] && isAutoSeq(h) && sameAmt(z, h) && nearDate(z.shipDate, h.shipDate) &&
+        Math.abs((hasVal(h.seq) ? num(h.seq) : DATA.haikuai.indexOf(h) + 1) - mid) <= 120;
+    });
+    if (list.length) restZ.push({ i: i, z: z, list: list });
+  });
+  [true, false].forEach(function(byQty){
+    var again = true;
+    function ok(o, h){ return !used[o.i] && !sent[h.id] && o.list.indexOf(h) > -1 && (!byQty || num(o.z.qty) === num(h.qty)); }
+    while (again){
+      again = false;
+      restZ.forEach(function(o){
+        var c = o.list.filter(function(h){ return ok(o, h); });
+        if (c.length !== 1 || restZ.filter(function(p){ return ok(p, c[0]); }).length !== 1) return;
+        link(o.i, [c[0]]);
+        again = true;
+      });
+    }
   });
   // 交易改回「未發」日期會清空，朱二那筆還留著日期：45 天內、同品名同金額的仍算同一筆
   DATA.zhu2.forEach(function(z, i){
@@ -2141,7 +2176,7 @@ function matchZhu2(){
   var pos = new Map();
   DATA.zhu2.forEach(function(z, i){ pos.set(z, hasVal(z.seq) ? num(z.seq) : i + 1); });
   DATA.zhu2.forEach(function(z, i){
-    if (used[i] || !(num(z.expense) > 0)) return;
+    if (used[i] || held[i] || !(num(z.expense) > 0)) return;
     var hit = (byName[zhu2ProductKey(z.item)] || []).filter(function(h){
       var k = sent[h.id];
       return k && sameAmt(z, h) && num(z.qty) === num(k.qty) && Math.abs(pos.get(z) - pos.get(k)) <= 30 && nearDate(z.shipDate, k.shipDate) && nearDate(z.shipDate, h.shipDate);
@@ -4402,7 +4437,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.52').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.53').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
