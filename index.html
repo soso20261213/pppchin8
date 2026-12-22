@@ -541,7 +541,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.41';
+var APP_VERSION = 'v4.42';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2037,8 +2037,8 @@ function normYmd(v){
   return m ? m[1] + m[2].padStart(2, '0') + m[3].padStart(2, '0') : s;
 }
 /* 核對朱二是否已有同一筆：商品名稱、發貨日、金額都相同 = 重複（手動建檔的也算）。
-   日期不同就是另一次購買。list 是這次要寫入的各筆，朱二每一筆只抵掉一筆，
-   所以朱二有 1 筆、這次有 2 筆相同時，只擋 1 筆。回傳每筆的 { lv: 'dup'|'nodate'|'near'|'', row } */
+   日期不同就是另一次購買；朱二沒填日期的（舊 Excel 沒有日期欄），名稱和金額相同就算重複。list 是這次要寫入的各筆，朱二每一筆只抵掉一筆，
+   所以朱二有 1 筆、這次有 2 筆相同時，只擋 1 筆。回傳每筆的 { lv: 'dup'|'near'|'', row } */
 function checkZhu2Dups(list, date){
   var d = normYmd(date), used = {};
   var book = DATA.zhu2.map(function(z, i){
@@ -2066,7 +2066,7 @@ function checkZhu2Dups(list, date){
   return list.map(function(x, i){
     if (out[i]) return out[i];
     var b = take(x, function(y){ return !y.date && sameAmt(y.row, x); });
-    if (b) return { lv: 'nodate', row: b.row };
+    if (b) return { lv: 'dup', row: b.row };
     b = take(x, function(y){ return y.date === d; });
     return b ? { lv: 'near', row: b.row } : { lv: '', row: null };
   });
@@ -2138,7 +2138,7 @@ function openShipDialog(){
           ? '<span>分類「2」寫入「朱二」：<span id="sdZ2Sum"></span></span>'
           : '本次勾選包裹皆非分類「2」，不會寫入「朱二」帳本') +
       '</label>' +
-      (canZ2 ? '<div style="font-size:14px;color:var(--muted);margin-top:4px">一項一筆。已核對朱二的商品名稱、發貨日、金額，三樣都相同的不會重複寫入。' +
+      (canZ2 ? '<div style="font-size:14px;color:var(--muted);margin-top:4px">一項一筆。已核對朱二的商品名稱、發貨日、金額，相同的不會重複寫入（朱二沒填日期的只比名稱和金額）。' +
         (skippedCount > 0 ? '非分類 2 的 ' + skippedCount + ' 筆不寫入。' : '') + '</div>' : '') +
       '<div id="sdZ2Box" style="margin-top:8px;display:' + (canZ2 ? 'block' : 'none') + '">' +
         z2Groups.map(function(g, i){
@@ -2160,7 +2160,7 @@ function openShipDialog(){
     var sDate = ($('sdDate').value || '').trim();
     var z2Rows = readZ2Rows();
     var syncZ2 = z2Rows.length > 0;
-    var again = z2Rows.filter(function(x){ return x.lv === 'dup' || x.lv === 'nodate' || x.group.item.z2Synced; });
+    var again = z2Rows.filter(function(x){ return x.lv === 'dup' || x.group.item.z2Synced; });
     if (again.length && !confirm('有 ' + again.length + ' 筆朱二可能已經有了：\n' + again.map(function(x){ return '・' + x.name; }).join('\n') + '\n\n確定還要再寫入一次嗎？')) return;
     var z2Total = z2Rows.reduce(function(s, x){ return round2(s + x.twd); }, 0);
     var txt = $('sdMsg').value;
@@ -2233,19 +2233,18 @@ function openShipDialog(){
     boxes.forEach(function(box, i){
       var g = z2Groups[parseInt(box.getAttribute('data-z2g'), 10)], hit = dups[i];
       g.lv = hit.lv;
-      var stop = hit.lv === 'dup' || hit.lv === 'nodate' || !!g.item.z2Synced;
+      var stop = hit.lv === 'dup' || !!g.item.z2Synced;
       if (!g.touched) val(box, 'on').checked = !stop;
-      var has = hit.row ? '朱二已有「' + hit.row.item + '」' + (fmtMD(hit.row.shipDate) || '未填日期') + '、' + fmtInt(hit.row.expense) + ' 元' : '';
+      var has = hit.row ? '朱二已有「' + hit.row.item + '」' + (fmtMD(hit.row.shipDate) || '（舊帳沒填日期）') + '、' + fmtInt(hit.row.expense) + ' 元' : '';
       var tip = val(box, 'tip');
       tip.style.display = stop || hit.lv ? '' : 'none';
       tip.style.color = stop ? '#a82216' : '#8a4f06';
       tip.textContent = hit.lv === 'dup' ? '重複：' + has + '，不再寫入。'
-        : hit.lv === 'nodate' ? has + '，品名和金額相同但沒填發貨日，先幫你取消勾選；不是同一筆再勾。'
-        : g.item.z2Synced ? '這筆交易之前打包時已經寫過朱二，先幫你取消勾選。'
+        : g.item.z2Synced ? '重複：這筆之前打包時已寫過朱二，不再寫入。'
         : hit.lv === 'near' ? has + '，同一天但金額不同，請確認是不是同一筆。' : '';
     });
     var rows = readZ2Rows();
-    $('sdZ2Sum').textContent = rows.length ? rows.length + ' 筆，共 ' + fmtInt(rows.reduce(function(s, x){ return s + x.twd; }, 0)) + ' 元' : '不寫入';
+    $('sdZ2Sum').textContent = rows.length ? rows.length + ' 筆，共 ' + fmtInt(rows.reduce(function(s, x){ return s + x.twd; }, 0)) + ' 元' : (boxes.every(function(b, i){ return dups[i].lv === 'dup' || z2Groups[i].item.z2Synced; }) ? '都已在朱二，不重複寫入' : '不寫入');
   }
   $('sdSyncZ2').addEventListener('change', function(){
     $('sdZ2Box').style.display = this.checked ? 'block' : 'none';
@@ -4244,7 +4243,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.41').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.42').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
