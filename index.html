@@ -149,6 +149,14 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 .st-sel.st-pending{background:#f4f2ee;border-color:#ccc6bc;color:#4a433b}
 .note-chip{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:6px;background:#fff4d6;border:1px solid #e6c67c;color:#7a4e05;font-size:11px;font-weight:700;cursor:pointer;max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .note-chip:hover{background:#ffe9b0}
+.link-chip{display:inline-block;margin-top:4px;padding:4px 10px;border-radius:8px;background:#e6f2fc;border:1px solid #9cc4e8;color:#1d5488;font-size:12.5px;font-weight:700;text-decoration:none;white-space:nowrap}
+.link-chip:hover{background:#d3e8fa}
+#leaveBg{position:fixed;inset:0;z-index:9500;background:rgba(40,34,28,.55);display:none;align-items:center;justify-content:center;padding:20px}
+#leaveBg.open{display:flex}
+.leave-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px 20px;width:100%;max-width:360px;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.3)}
+.leave-card h3{margin:0 0 6px;font-size:19px}
+.leave-card p{margin:0 0 16px;font-size:15px;color:var(--muted)}
+.leave-card .btn{display:block;width:100%;min-height:50px;font-size:16px;margin-top:10px}
 .prepaid-chip{display:inline-block;margin:3px 4px 0 0;padding:1px 6px;border-radius:6px;background:#e6f2fc;border:1px solid #9cc4e8;color:#1d5488;font-size:10.5px;font-weight:700;vertical-align:middle}
 .bill-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .bill-chip{border-radius:10px;padding:8px 10px;border:1px solid var(--border);text-align:center}
@@ -317,7 +325,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 @page{size:A4 portrait;margin:10mm}
 @media print{
   body{background:#fff;color:#000}
-  #xian-gate,#btnLockFab,#toast,.toolbar,.tabs,.subtabs,.filters,.pager,.no-print,.modal-bg,.banner-tip{display:none!important}
+  #xian-gate,#btnLockFab,#toast,.toolbar,.tabs,.subtabs,.filters,.pager,.no-print,.modal-bg,#leaveBg,.link-chip,.banner-tip{display:none!important}
   .wrap{max-width:none;padding:0}
   .card,.kpi,.topbar{box-shadow:none;border-color:#ccc;break-inside:auto;page-break-inside:auto}
   .kpis{grid-template-columns:repeat(4,1fr)!important}
@@ -439,6 +447,15 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   </div>
 </div>
 
+<div id="leaveBg" role="alertdialog" aria-labelledby="leaveTitle">
+  <div class="leave-card">
+    <h3 id="leaveTitle">還沒儲存，要離開嗎？</h3>
+    <p>離開後，剛剛填的內容會不見。</p>
+    <button type="button" class="btn btn-primary" id="leaveStay">繼續填</button>
+    <button type="button" class="btn btn-warn" id="leaveGo">不儲存，離開</button>
+  </div>
+</div>
+
 <button type="button" id="btnLockFab" class="no-print">鎖定</button>
 <div id="toast"></div>
 
@@ -446,7 +463,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.37';
+var APP_VERSION = 'v4.38';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -473,6 +490,7 @@ var ui = {
   lastCopyTsv: ''
 };
 var modalSaveFn = null;
+var modalDirty = false;
 var activeFileHandle = null;
 
 function emptyData(){
@@ -927,6 +945,8 @@ function parseWorkbook(wb, filename, extras){
   next.shipCredit = num(DATA.shipCredit);
   next.alipayAccount = DATA.alipayAccount || '';
   var cntReceived = 0, cntTransit = 0, cntNotes = 0;
+  var oldLinks = {};
+  (DATA.haikuai || []).forEach(function(o){ if (o && o.link) oldLinks[linkKey(o)] = o.link; });
 
   // 1. 海快
   var hk = sheetRows(wb, '海快');
@@ -957,6 +977,7 @@ function parseWorkbook(wb, filename, extras){
       shipStatus: (statusMap && statusMap[i + 1]) ? statusMap[i + 1] : (String(r[16] || '').trim() === '已到台' ? 'received' : (String(r[16] || '').trim() === '已發未到' ? 'transit' : (formatExcelDate(r[15]) ? 'received' : 'pending'))),
       shipped: ((statusMap && statusMap[i + 1]) === 'received' || (statusMap && statusMap[i + 1]) === 'transit' || String(r[16] || '').trim() === '已到台' || String(r[16] || '').trim() === '已發未到' || !!formatExcelDate(r[15]))
     };
+    rec.link = extractLink(r[18]) || oldLinks[linkKey(rec)] || '';
     if (rec.note) cntNotes++;
     if (rec.shipStatus === 'received') cntReceived++;
     else if (rec.shipStatus === 'transit') cntTransit++;
@@ -1104,11 +1125,11 @@ function buildWorkbook(){
   var wb = XLSX.utils.book_new();
 
   // 海快 (Q欄保留狀態文字，R欄保留尺寸/備註註記，存回再匯入也不會遺失)
-  var hkAoA = [['匯率','運台','分類','運單號','商品','商品總價(RMB)','數量','總重(kg)','台幣總價含運','單件台幣價格','','','','','','發貨日','狀態','尺寸備註']];
+  var hkAoA = [['匯率','運台','分類','運單號','商品','商品總價(RMB)','數量','總重(kg)','台幣總價含運','單件台幣價格','','','','','','發貨日','狀態','尺寸備註','商品連結']];
   DATA.haikuai.forEach(function(r){
     var st = getShipStatus(r);
     var stLabel = st === 'received' ? '已到台' : (st === 'transit' ? '已發未到' : '未發');
-    hkAoA.push([r.rate, r.shipRate, r.cat, r.tracking, r.item, r.rmb, r.qty, r.weight, r.twdTotal, r.twdUnit, '','','','','', r.shipDate || '', stLabel, r.note || '']);
+    hkAoA.push([r.rate, r.shipRate, r.cat, r.tracking, r.item, r.rmb, r.qty, r.weight, r.twdTotal, r.twdUnit, '','','','','', r.shipDate || '', stLabel, r.note || '', r.link || '']);
   });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(hkAoA), '海快');
 
@@ -1219,7 +1240,7 @@ function buildPrettyWorkbook(){
   hkList.sort(function(a, b){ return b.seq - a.seq; });
 
   var sumQty = 0, sumW = 0, sumRmb = 0, sumTwd = 0;
-  var hkAoA = [['序號','狀態','發貨日','商品','分類','匯率','運台','數量','重(kg)','RMB總價','台幣含運','單件台幣','運單號','尺寸備註']];
+  var hkAoA = [['序號','狀態','發貨日','商品','分類','匯率','運台','數量','重(kg)','RMB總價','台幣含運','單件台幣','運單號','尺寸備註','商品連結']];
   hkList.forEach(function(obj){
     var r = obj.row;
     var st = getShipStatus(r);
@@ -1242,14 +1263,15 @@ function buildPrettyWorkbook(){
       Math.round(num(r.twdTotal)),
       round2(r.twdUnit),
       String(r.tracking || ''),
-      r.note || ''
+      r.note || '',
+      r.link || ''
     ]);
   });
-  hkAoA.push(['合計', '', '', '共 ' + hkList.length + ' 筆', '', '', '', Math.round(sumQty), round2(sumW), round2(sumRmb), Math.round(sumTwd), '', '', '']);
+  hkAoA.push(['合計', '', '', '共 ' + hkList.length + ' 筆', '', '', '', Math.round(sumQty), round2(sumW), round2(sumRmb), Math.round(sumTwd), '', '', '', '']);
   var wsHk = XLSX.utils.aoa_to_sheet(hkAoA);
   polishSheet(
     wsHk,
-    [11, 10, 12, 34, 8, 8, 8, 9, 10, 12, 13, 11, 20, 30],
+    [11, 10, 12, 34, 8, 8, 8, 9, 10, 12, 13, 11, 20, 30, 44],
     { 5: '#,##0.00', 6: '#,##0.0', 7: '#,##0', 8: '#,##0.00', 9: '#,##0.00', 10: '#,##0', 11: '#,##0.0' },
     0,
     [0, 12]
@@ -1463,12 +1485,27 @@ function openModal(title, html, onSave){
   $('modalBody').innerHTML = html;
   $('modalBody').scrollTop = 0;
   modalSaveFn = onSave;
+  modalDirty = false;
   $('modalBg').classList.add('open');
 }
 function closeModal(){
   $('modalBg').classList.remove('open');
   $('modalSave').textContent = '儲存';
   modalSaveFn = null;
+  modalDirty = false;
+  $('leaveBg').classList.remove('open');
+}
+/* 使用者主動關閉視窗：填過內容還沒儲存就先詢問 */
+function requestCloseModal(){
+  if (!modalDirty){ closeModal(); return; }
+  $('leaveBg').classList.add('open');
+  $('leaveStay').focus();
+}
+function markModalDirty(e){
+  var t = e.target;
+  // 訊息產生器只有手動改過訊息或朱二欄位才算，切換選項不打擾
+  if (($('sdMsg') || $('apMsg')) && t.id !== 'sdMsg' && t.id !== 'apMsg' && !t.hasAttribute('data-z2f')) return;
+  modalDirty = true;
 }
 
 /* ---------- Render: Header & All ---------- */
@@ -1561,6 +1598,33 @@ function getShipStatus(r){
 }
 function isShipped(r){
   return getShipStatus(r) !== 'pending';
+}
+
+/* 從淘寶／1688 分享文字取出網址，並去掉追蹤用的長參數 */
+function extractLink(text){
+  var s = String(text || '').trim();
+  var m = s.match(/https?:\/\/[^\s"'<>「」『』【】《》（），。、！；]+/i);
+  var u = m ? m[0] : '';
+  if (!u){
+    m = s.match(/(?:^|\s)((?:[a-z0-9-]+\.)+(?:com|cn|net|hk|tw)\/[^\s"'<>「」『』【】《》（），。、！；]+)/i);
+    if (m) u = 'https://' + m[1];
+  }
+  if (!u) return '';
+  try {
+    var p = new URL(u);
+    if (p.protocol !== 'https:' && p.protocol !== 'http:') return '';
+    if (/(^|\.)(taobao|tmall)\.com$/i.test(p.hostname) && /item\.htm$/i.test(p.pathname) && p.searchParams.get('id')){
+      var sku = p.searchParams.get('skuId');
+      return p.origin + p.pathname + '?id=' + encodeURIComponent(p.searchParams.get('id')) + (sku ? '&skuId=' + encodeURIComponent(sku) : '');
+    }
+    if (/(^|\.)1688\.com$/i.test(p.hostname) && /\/offer\/\d+\.html$/i.test(p.pathname)) return p.origin + p.pathname;
+    return p.href;
+  } catch(e){ return ''; }
+}
+/* 重新匯入 Excel 時，用運單號＋品名（沒運單號改用品名＋金額＋數量）找回本機存過的連結 */
+function linkKey(r){
+  var t = String(r.tracking || '').trim().toUpperCase(), n = String(r.item || '').trim();
+  return t ? 'T|' + t + '|' + n : 'N|' + n + '|' + num(r.rmb) + '|' + num(r.qty);
 }
 
 function getSelectedHaikuai(){
@@ -2191,6 +2255,7 @@ function renderHaikuai(){
           '<td><strong>' + esc(r.item || '—') + '</strong>' +
             (isPrepaidItem(r) ? '<br><span class="prepaid-chip" title="朱二已付貨款，此處僅計運費">已付貨款・僅運費</span>' : '') +
             (r.note ? (isPrepaidItem(r) ? '' : '<br>') + '<button type="button" class="note-chip" data-hk-note="' + esc(r.id) + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') +
+            (extractLink(r.link) ? '<div><a class="link-chip" href="' + esc(extractLink(r.link)) + '" target="_blank" rel="noopener noreferrer">開啟商品</a></div>' : '') +
           '</td>' +
           '<td class="ctr">' + (String(r.cat || '').trim() ? '<span class="tag' + (String(r.cat).trim() === '2' ? ' tag-cat2' : '') + '">' + esc(r.cat) + '</span>' : '') + '</td>' +
           '<td class="num">' + (num(r.rate) > 0 ? fmtDec(r.rate, 2) : '—') + '</td>' +
@@ -2458,6 +2523,7 @@ function openHaikuaiModal(rec){
       '<div class="field">' + fLabel('數量', 'G') + '<input id="mHkQty" type="number" inputmode="decimal" step="1" value="' + esc(r.qty) + '"></div>' +
       '<div class="field">' + fLabel('分類', 'C') + '<input id="mHkCat" value="' + esc(r.cat) + '"><div class="f-hint">填 2：打包時會寫入「朱二」</div></div>' +
     '</div>' +
+    '<div class="form-grid" style="margin-top:16px"><div class="field">' + fLabel('商品連結') + '<textarea id="mHkLink" rows="2" style="min-height:76px;resize:vertical;word-break:break-all" placeholder="可貼上淘寶、1688 整段分享文字">' + esc(r.link || '') + '</textarea><div class="f-hint" id="mHkLinkTip">可不填，會自動只留下網址。</div></div></div>' +
     '<div class="f-sec">金額與重量</div><div class="form-grid">' +
       '<div class="field">' + fLabel('人民幣總價', 'F') + '<input id="mHkRmb" type="number" inputmode="decimal" step="0.01" value="' + esc(r.rmb) + '"></div>' +
       '<div class="field">' + fLabel('總重量 (kg)', 'H') + '<input id="mHkWeight" type="number" inputmode="decimal" step="0.01" value="' + esc(r.weight) + '"></div>' +
@@ -2476,6 +2542,9 @@ function openHaikuaiModal(rec){
   openModal(isEdit ? '編輯交易紀錄' : '新增交易紀錄', body, function(){
     var item = ($('mHkItem').value || '').trim();
     if (!item){ toast('請輸入商品名稱'); return; }
+    var linkRaw = ($('mHkLink').value || '').trim();
+    var link = extractLink(linkRaw);
+    if (linkRaw && !link){ toast('商品連結裡找不到網址，請重貼或清空'); $('mHkLink').focus(); return; }
     var target = isEdit ? rec : { id: 'hk_new_' + Date.now() };
     target.rate = num($('mHkRate').value);
     target.shipRate = num($('mHkShip').value);
@@ -2487,6 +2556,7 @@ function openHaikuaiModal(rec){
     target.item = item;
     target.shipDate = ($('mHkDate').value || '').trim();
     target.note = ($('mHkNote').value || '').trim();
+    target.link = link;
     target.prepaid = $('mHkPrepaid').checked;
     recalcHaikuaiRow(target);
     if (target.rate > 0) DATA.lastRate = target.rate;
@@ -2539,6 +2609,16 @@ function openHaikuaiModal(rec){
       updatePrev();
     }
   });
+
+  function tidyLink(){
+    var raw = ($('mHkLink').value || '').trim();
+    var u = extractLink(raw);
+    if (u) $('mHkLink').value = u;
+    $('mHkLinkTip').textContent = !raw ? '可不填，會自動只留下網址。' : (u ? '✓ 已抓到商品網址' : '⚠️ 找不到網址，請重貼或清空');
+    $('mHkLinkTip').style.color = !raw ? '' : (u ? '#146c43' : '#a82216');
+  }
+  $('mHkLink').addEventListener('paste', function(){ setTimeout(tidyLink, 30); });
+  $('mHkLink').addEventListener('change', tidyLink);
 
   function applyHkPasteRaw(){
     var inp = $('mHkPasteRaw');
@@ -3876,14 +3956,20 @@ function bindEvents(){
     toast('已清空本機資料');
   });
 
-  $('modalClose').addEventListener('click', closeModal);
-  $('modalCancel').addEventListener('click', closeModal);
+  $('modalClose').addEventListener('click', requestCloseModal);
+  $('modalCancel').addEventListener('click', requestCloseModal);
+  $('modalBody').addEventListener('input', markModalDirty);
+  $('leaveStay').addEventListener('click', function(){ $('leaveBg').classList.remove('open'); });
+  $('leaveGo').addEventListener('click', closeModal);
+  window.addEventListener('beforeunload', function(e){
+    if (modalDirty && $('modalBg').classList.contains('open')){ e.preventDefault(); e.returnValue = ''; }
+  });
   $('modalSave').addEventListener('click', function(){ if (modalSaveFn) modalSaveFn(); });
   // Prevent accidental modal close when drag-selecting numbers inside inputs
   var modalDownOnBg = false;
   $('modalBg').addEventListener('mousedown', function(e){ modalDownOnBg = (e.target === $('modalBg')); });
   $('modalBg').addEventListener('click', function(e){
-    if (e.target === $('modalBg') && modalDownOnBg) closeModal();
+    if (e.target === $('modalBg') && modalDownOnBg) requestCloseModal();
     modalDownOnBg = false;
   });
 
@@ -3898,7 +3984,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.37').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.38').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
