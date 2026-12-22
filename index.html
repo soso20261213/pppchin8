@@ -255,6 +255,47 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   .field.full{grid-column:auto}
 }
 
+/* Modal forms: one field per row, large and easy to read */
+.modal{max-width:600px;padding:0;display:flex;flex-direction:column;overflow:hidden}
+.modal-head{padding:14px 18px;margin:0;border-bottom:1px solid var(--border);flex:none}
+.modal-head h3{font-size:19px}
+#modalBody{padding:16px 18px;overflow-y:auto;flex:1 1 auto;min-height:0;-webkit-overflow-scrolling:touch}
+.modal-foot{display:block;margin:0;padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--border);background:var(--card);flex:none}
+.modal-btns{display:flex;gap:10px}
+.modal-btns .btn{min-height:50px;font-size:16px;padding:8px 18px;white-space:normal}
+.modal-btns .btn-primary{flex:1}
+#modalFootInfo:empty{display:none}
+#modalFootInfo .calc-out{margin:0 0 10px;padding:8px 12px}
+.modal .btn-sm{min-height:40px;font-size:14px;padding:6px 13px}
+.modal .form-grid{grid-template-columns:1fr;gap:16px}
+.modal .field{gap:6px}
+.modal .field.full{grid-column:auto}
+.modal .field>label,.modal .field-label{font-size:15.5px;color:var(--ink)}
+.modal .field label .col{font-size:12px;font-weight:500;color:var(--muted);margin-left:6px}
+.modal .field label .req{display:inline-block;font-size:12px;font-weight:800;color:#fff;background:var(--warn);border-radius:6px;padding:1px 7px;margin-left:7px;vertical-align:1px}
+.modal .f-hint{font-size:13.5px;color:var(--muted);line-height:1.5}
+.modal .field input:not([type=checkbox]):not([type=radio]),.modal .field select,.modal .field textarea,.modal input.big-in{width:100%;min-height:50px;padding:10px 14px;font-size:17px;border:1.5px solid var(--border-strong);border-radius:12px;background:#fff;outline:none}
+.modal .field.is-auto input{background:var(--gold-soft)}
+.modal .field input:not([type=checkbox]):not([type=radio]):focus,.modal .field select:focus,.modal .field textarea:focus,.modal input.big-in:focus{border-color:var(--accent);background:#fff;box-shadow:0 0 0 4px rgba(224,123,57,.24)}
+.modal .field:focus-within>label{color:var(--accent-dark)}
+.modal .msg-box{font-family:inherit;font-size:16.5px;line-height:1.65}
+.modal .chk{width:24px;height:24px;flex:none}
+.modal .check-row{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15.5px;font-weight:700;cursor:pointer}
+.modal .addr-opt{font-size:15.5px;padding:11px 12px}
+.modal .addr-opt input{width:20px;height:20px;margin-top:2px}
+.modal .calc-out .co-label{font-size:13px}
+.modal .calc-out .co-val{font-size:19px}
+.f-sec{font-size:14px;font-weight:800;color:var(--accent-dark);border-left:4px solid var(--accent);padding-left:9px;margin:24px 0 12px}
+.f-sec:first-child{margin-top:0}
+.f-more{border:1.5px solid var(--border);border-radius:12px;background:var(--tray);margin-top:16px}
+.f-more>summary{cursor:pointer;min-height:48px;padding:12px 14px;font-size:15.5px;font-weight:700}
+.f-more>.form-grid{padding:4px 14px 16px}
+@media (max-width:760px){
+  .modal-bg{padding:0;align-items:stretch}
+  .modal{max-width:none;max-height:none;height:100vh;height:100dvh;border:0;border-radius:0}
+  .modal-head{padding-top:calc(12px + env(safe-area-inset-top,0px))}
+}
+
 /* Cloud Sync UI */
 .btn-sync{background:#246a4d;border-color:#246a4d;color:#fffdf8}
 .btn-sync:hover{background:#1b523b}
@@ -389,8 +430,11 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
     </div>
     <div id="modalBody"></div>
     <div class="modal-foot">
-      <button type="button" class="btn" id="modalCancel">取消</button>
-      <button type="button" class="btn btn-primary" id="modalSave">儲存</button>
+      <div id="modalFootInfo"></div>
+      <div class="modal-btns">
+        <button type="button" class="btn" id="modalCancel">取消</button>
+        <button type="button" class="btn btn-primary" id="modalSave">儲存</button>
+      </div>
     </div>
   </div>
 </div>
@@ -402,7 +446,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.36';
+var APP_VERSION = 'v4.37';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1409,9 +1453,15 @@ function computeProductAnalysis(rows, query, cat, sortBy){
 }
 
 /* ---------- Modal Helper ---------- */
+/* 表單標題：名稱＋必填標記＋縮小的 Excel 欄位代號 */
+function fLabel(name, col, req){
+  return '<label>' + name + (req ? '<span class="req">必填</span>' : '') + (col ? '<span class="col">' + col + '欄</span>' : '') + '</label>';
+}
 function openModal(title, html, onSave){
   $('modalTitle').textContent = title;
+  $('modalFootInfo').innerHTML = '';
   $('modalBody').innerHTML = html;
+  $('modalBody').scrollTop = 0;
   modalSaveFn = onSave;
   $('modalBg').classList.add('open');
 }
@@ -1644,17 +1694,18 @@ function openFreightRateDialog(){
 function openAlipayDialog(){
   var savedAcc = DATA.alipayAccount || '';
   var body =
+    '<div class="field" style="margin-bottom:18px"><label>訊息預覽（可直接修改）</label><textarea id="apMsg" class="msg-box" style="min-height:170px"></textarea></div>' +
     '<div class="form-grid" style="margin-bottom:10px">' +
-      '<div class="field"><label>下單筆數</label><input id="apQty" type="number" min="1" step="1" value="5"></div>' +
-      '<div class="field"><label>單筆金額 (元)</label><input id="apUnit" type="number" step="0.1" value="199.5"></div>' +
+      '<div class="field"><label>下單筆數</label><input id="apQty" type="number" inputmode="decimal" min="1" step="1" value="5"></div>' +
+      '<div class="field"><label>單筆金額 (元)</label><input id="apUnit" type="number" inputmode="decimal" step="0.1" value="199.5"></div>' +
       '<div class="field full" style="display:flex;flex-direction:row;gap:18px;align-items:center;flex-wrap:wrap;padding:6px 0">' +
-        '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:700;color:var(--ink)"><input type="checkbox" class="chk" id="apKeepShip"> 存餘運資</label>' +
-        '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:700;color:var(--accent-dark)"><input type="checkbox" class="chk" id="apToAlipay" checked> 轉支付寶（扣 0.006 手續費）</label>' +
+        '<label class="check-row"><input type="checkbox" class="chk" id="apKeepShip"> 存餘運資</label>' +
+        '<label class="check-row"><input type="checkbox" class="chk" id="apToAlipay" checked> 轉支付寶（扣 0.006 手續費）</label>' +
       '</div>' +
       '<div class="field full" id="apAccWrap"><label>支付寶帳號（僅存本機，會自動記住）</label><input id="apAcc" placeholder="例如：xxxx@（僅存於您的瀏覽器）" value="' + esc(savedAcc) + '"></div>' +
     '</div>' +
-    '<div class="calc-out" id="apCalcOut" style="margin-bottom:10px"></div>' +
-    '<div class="field"><label>訊息預覽（可修改後直接複製貼上）</label><textarea id="apMsg" class="msg-box" style="min-height:120px"></textarea></div>';
+    '<div class="calc-out" id="apCalcOut" style="margin-bottom:10px"></div>';
+
 
   openModal('代付 / 存餘運資訊息產生器', body, function(){
     var acc = ($('apAcc').value || '').trim();
@@ -1707,6 +1758,70 @@ function openAlipayDialog(){
   refreshAp();
 }
 
+/* 分類 2 寫入朱二：同運單號合併成一筆，不同運單號（或沒填運單號）各自一筆 */
+function zhu2TrackKey(t){
+  var k = String(t || '').replace(/\s+/g, '').toUpperCase();
+  return /^[-—–]*$/.test(k) ? '' : k;
+}
+function buildZhu2Groups(list){
+  var groups = [], byKey = {};
+  list.forEach(function(r){
+    var key = zhu2TrackKey(r.tracking);
+    var g = key ? byKey['k' + key] : null;
+    if (!g){
+      g = { tracking: key ? String(r.tracking).trim() : '', items: [], qty: 0, twd: 0, names: [], notes: [] };
+      groups.push(g);
+      if (key) byKey['k' + key] = g;
+    }
+    g.items.push(r);
+    g.qty = round2(g.qty + num(r.qty));
+    g.twd = round2(g.twd + num(r.twdTotal));
+    var nm = String(r.item || '').trim();
+    if (nm && g.names.indexOf(nm) === -1) g.names.push(nm);
+    var nt = String(r.note || '').trim();
+    if (nt && g.notes.indexOf(nt) === -1) g.notes.push(nt);
+  });
+  groups.forEach(function(g){
+    g.name = g.names.length > 1 ? g.names[0] + ' 等 ' + g.items.length + ' 筆合併' : (g.names[0] || '（未填品名）');
+    g.note = g.notes.join('\n---\n');
+  });
+  return groups;
+}
+function normYmd(v){
+  var s = formatExcelDate(v);
+  var m = s.match(/^(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  return m ? m[1] + m[2].padStart(2, '0') + m[3].padStart(2, '0') : s;
+}
+/* 判斷朱二是否已有同一筆：運單號＋發貨日＋金額都相同 = 重複。
+   舊紀錄沒有存運單號，改比名稱＋數量＋金額，且發貨日不能互相矛盾。回傳 'dup' / 'warn' / '' */
+function checkZhu2Dup(g, cur){
+  var gt = zhu2TrackKey(g.tracking), d = normYmd(cur.date);
+  function sameAmt(a, b){ return Math.abs(num(a) - num(b)) < 0.01; }
+  function level(name, qty, twd){
+    var lv = '';
+    DATA.zhu2.forEach(function(z){
+      if (lv === 'dup' || !(num(z.expense) > 0)) return;
+      var zt = zhu2TrackKey(z.tracking), zd = normYmd(z.shipDate);
+      var amt = sameAmt(z.expense, twd);
+      if (zt && gt){
+        if (zt !== gt) return;
+        lv = (amt && zd === d) ? 'dup' : 'warn';
+        return;
+      }
+      if (zd && d && zd !== d) return;
+      var same = String(z.item || '').trim() === name && num(z.qty) === num(qty);
+      if (same && amt) lv = 'dup';
+      else if (same || (amt && zd && zd === d)) lv = 'warn';
+    });
+    return lv;
+  }
+  var whole = level(cur.name, cur.qty, cur.twd);
+  if (whole === 'dup' || g.items.length < 2) return whole;
+  var parts = g.items.map(function(r){ return level(String(r.item || '').trim(), r.qty, r.twdTotal); });
+  if (parts.every(function(x){ return x === 'dup'; })) return 'dup';
+  return whole || (parts.some(Boolean) ? 'warn' : '');
+}
+
 function openShipDialog(){
   var items = getSelectedHaikuai();
   if (!items.length){ toast('請先勾選要運回台灣的包裹'); return; }
@@ -1740,27 +1855,16 @@ function openShipDialog(){
     }
   });
   var hasCat2 = cat2Items.length > 0;
-  var z2Source = hasCat2 ? cat2Items : [];
-  var sumQty = 0, sumTwd = 0;
-  var nameSet = {};
-  var noteSet = [];
-  z2Source.forEach(function(r){
-    sumQty += num(r.qty);
-    sumTwd += num(r.twdTotal);
-    var nm = String(r.item || '').trim();
-    if (nm) nameSet[nm] = true;
-    var nt = String(r.note || '').trim();
-    if (nt && noteSet.indexOf(nt) === -1) noteSet.push(nt);
-  });
-  var mergedNote = noteSet.join('\n---\n');
-  var uniqNames = Object.keys(nameSet);
-  var mergedName = uniqNames.length === 1 ? uniqNames[0] : (uniqNames[0] ? uniqNames[0] + ' 等 ' + z2Source.length + ' 筆合併' : (z2Source.length ? '合併發貨 ' + z2Source.length + ' 筆' : ''));
-  var mergedUnit = sumQty > 0 ? round2(sumTwd / sumQty) : 0;
+  var z2Pending = cat2Items.filter(function(r){ return !r.z2Synced; });
+  var z2Done = cat2Items.length - z2Pending.length;
+  var z2Groups = buildZhu2Groups(z2Pending);
+  var canZ2 = z2Groups.length > 0;
   var skippedCount = items.length - cat2Items.length;
 
   var body =
-    '<div class="form-grid" style="margin-bottom:10px">' +
-      '<div class="field"><label>運輸方式（預設海快）</label>' +
+    '<div class="field" style="margin-bottom:18px"><label>訊息預覽（可直接修改）</label><textarea id="sdMsg" class="msg-box" style="min-height:260px"></textarea></div>' +
+    '<div class="form-grid" style="margin-bottom:16px">' +
+      '<div class="field"><label>運輸方式</label>' +
         '<select id="sdTransport">' +
           '<option value="海快" ' + (ui.hkTransport==='海快'?'selected':'') + '>海快（約7天）</option>' +
           '<option value="空運" ' + (ui.hkTransport==='空運'?'selected':'') + '>空運（3–4天）</option>' +
@@ -1768,30 +1872,40 @@ function openShipDialog(){
         '</select>' +
       '</div>' +
       '<div class="field"><label>發貨日</label><input id="sdDate" value="' + esc(todayStr) + '"></div>' +
-      '<div class="field"><label>所餘運資 (RMB，自動存檔)</label><input id="sdCredit" type="number" step="0.1" value="' + num(DATA.shipCredit) + '"></div>' +
-      '<div class="field"><label>集運減重 (kg，如減2或3)</label><input id="sdDeductKg" type="number" min="0" step="0.5" value="0"></div>' +
-      '<div class="field"><label>手動單價覆寫 (選填，海運請填)</label><input id="sdRateOverride" type="number" step="0.5" placeholder="留空自動套用價目表"></div>' +
-      '<div class="field"><label>註記加收運資 (RMB' + (extraItems.length ? '｜已偵測：' + esc(extraItems.join('、')) : '') + ')</label><input id="sdExtraRmb" type="number" min="0" step="1" value="' + autoExtraRmb + '"></div>' +
     '</div>' +
-    '<div class="calc-out" id="sdFreightOut" style="margin-bottom:10px"></div>' +
-    '<div class="field" style="margin-bottom:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px"><label style="margin:0">選擇收貨地址（共 ' + addrs.length + ' 筆）</label><button type="button" class="btn btn-sm" id="sdManageAddr">管理／修改地址</button></div>' + addrHtml + '</div>' +
-    '<div class="field" style="margin-bottom:8px"><label>集運訊息預覽（可直接修改後複製貼上給集運公司）</label><textarea id="sdMsg" class="msg-box"></textarea></div>' +
+    '<div class="calc-out" id="sdFreightOut" style="margin:0"></div>' +
+    '<details class="f-more" id="sdMore" style="margin:12px 0 18px" ' + (ui.hkTransport === '海運' || extraItems.length ? 'open' : '') + '><summary>更多設定（餘運資、減重、單價、加收）</summary><div class="form-grid">' +
+      '<div class="field"><label>所餘運資 (RMB)</label><input id="sdCredit" type="number" inputmode="decimal" step="0.1" value="' + num(DATA.shipCredit) + '"></div>' +
+      '<div class="field"><label>集運減重 (kg)</label><input id="sdDeductKg" type="number" inputmode="decimal" min="0" step="0.5" value="0"></div>' +
+      '<div class="field"><label>手動單價（海運請填）</label><input id="sdRateOverride" type="number" inputmode="decimal" step="0.5" placeholder="留空自動套用價目表"></div>' +
+      '<div class="field"><label>註記加收運資 (RMB)</label>' + (extraItems.length ? '<div class="f-hint">已偵測：' + esc(extraItems.join('、')) + '</div>' : '') + '<input id="sdExtraRmb" type="number" inputmode="decimal" min="0" step="1" value="' + autoExtraRmb + '"></div>' +
+    '</div></details>' +
+    '<div class="field" style="margin-bottom:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px"><label class="field-label" style="margin:0">收貨地址（共 ' + addrs.length + ' 筆）</label><button type="button" class="btn btn-sm" id="sdManageAddr">管理／修改地址</button></div>' + addrHtml + '</div>' +
     '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-      '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--accent-dark);cursor:pointer"><input type="checkbox" class="chk" id="sdMarkShipped" checked> 複製後同步標記這 ' + items.length + ' 筆為「已發未到」（桔色）</label>' +
+      '<label class="check-row"><input type="checkbox" class="chk" id="sdMarkShipped" checked> 複製後同步標記這 ' + items.length + ' 筆為「已發未到」（桔色）</label>' +
       '<button type="button" class="btn btn-sm" id="sdDownloadTxt">下載 .txt</button>' +
     '</div>' +
     '<div style="padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--tray)">' +
-      '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--ink)"><input type="checkbox" class="chk" id="sdSyncZ2" ' + (hasCat2 ? 'checked' : '') + (hasCat2 ? '' : ' disabled') + '> ' +
-        (hasCat2
-          ? ('僅合併分類「2」共 ' + cat2Items.length + ' 筆寫入「朱二」（合計 ' + fmtInt(sumTwd) + ' 元 / ' + fmtDec(sumQty, 0) + ' 件' + (skippedCount > 0 ? '｜已自動排除非分類2的 ' + skippedCount + ' 筆' : '') + '）')
-          : '本次勾選包裹皆非分類「2」，不會寫入「朱二」帳本') +
+      '<label class="check-row"><input type="checkbox" class="chk" id="sdSyncZ2" ' + (canZ2 ? 'checked' : 'disabled') + '> ' +
+        (canZ2
+          ? '<span>分類「2」寫入「朱二」：<span id="sdZ2Sum"></span></span>'
+          : (hasCat2 ? '這些分類「2」包裹都已寫過「朱二」，不會重複寫入' : '本次勾選包裹皆非分類「2」，不會寫入「朱二」帳本')) +
       '</label>' +
-      '<div id="sdZ2Box" style="margin-top:8px;display:' + (hasCat2 ? 'block' : 'none') + '">' +
-        '<div class="form-grid">' +
-          '<div class="field full"><label>寫入朱二明細名稱</label><input id="sdZ2Name" value="' + esc(mergedName) + '"></div>' +
-          '<div class="field"><label>合計數量</label><input id="sdZ2Qty" type="number" step="1" value="' + round2(sumQty) + '"></div>' +
-          '<div class="field"><label>合計台幣支出 (平均單價 ' + fmtDec(mergedUnit, 1) + ')</label><input id="sdZ2Twd" type="number" step="0.01" value="' + round2(sumTwd) + '"></div>' +
-        '</div>' +
+      (canZ2 ? '<div style="font-size:14px;color:var(--muted);margin-top:4px">同運單號合併成一筆，不同運單號分開記。' +
+        (z2Done > 0 ? '已寫過朱二的 ' + z2Done + ' 筆不會重複寫入。' : '') +
+        (skippedCount > 0 ? '非分類 2 的 ' + skippedCount + ' 筆不寫入。' : '') + '</div>' : '') +
+      '<div id="sdZ2Box" style="margin-top:8px;display:' + (canZ2 ? 'block' : 'none') + '">' +
+        z2Groups.map(function(g, i){
+          return '<div data-z2g="' + i + '" style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:9px 10px;margin-bottom:8px">' +
+            '<label class="check-row"><input type="checkbox" class="chk" data-z2f="on" checked><span style="word-break:break-all">' +
+              (g.tracking ? '運單 ' + esc(g.tracking) : '未填運單號') + (g.items.length > 1 ? '（' + g.items.length + ' 筆合併）' : '') + '</span></label>' +
+            '<div data-z2f="tip" style="font-size:14px;margin-bottom:6px;display:none"></div>' +
+            '<div class="form-grid">' +
+              '<div class="field full"><label>朱二明細名稱</label><input data-z2f="name" value="' + esc(g.name) + '"></div>' +
+              '<div class="field"><label>數量</label><input data-z2f="qty" type="number" inputmode="decimal" step="1" value="' + g.qty + '"></div>' +
+              '<div class="field"><label>台幣支出</label><input data-z2f="twd" type="number" inputmode="decimal" step="0.01" value="' + g.twd + '"></div>' +
+            '</div></div>';
+        }).join('') +
       '</div>' +
     '</div>';
 
@@ -1800,7 +1914,9 @@ function openShipDialog(){
     copyText(txt, '已複製集運訊息！可直接貼給集運公司');
     var mark = $('sdMarkShipped').checked;
     var sDate = ($('sdDate').value || '').trim();
-    var syncZ2 = $('sdSyncZ2').checked;
+    var z2Rows = readZ2Rows();
+    var syncZ2 = z2Rows.length > 0;
+    var z2Total = z2Rows.reduce(function(s, x){ return round2(s + x.twd); }, 0);
     if (mark){
       items.forEach(function(r){
         r.shipStatus = 'transit';
@@ -1809,24 +1925,25 @@ function openShipDialog(){
       });
     }
     if (syncZ2){
-      var mName = ($('sdZ2Name').value || '').trim() || mergedName;
-      var mQty = num($('sdZ2Qty').value);
-      var mTwd = round2($('sdZ2Twd').value);
-      var lastBal = DATA.zhu2.length ? num(DATA.zhu2[DATA.zhu2.length - 1].balance) : 0;
-      var maxZSeq = DATA.zhu2.reduce(function(mx, x, i){
-        var s = hasVal(x.seq) ? num(x.seq) : (i + 1);
-        return s > mx ? s : mx;
-      }, 0);
-      DATA.zhu2.push({
-        seq: maxZSeq + 1,
-        item: mName,
-        shipDate: sDate,
-        qty: mQty > 0 ? mQty : '',
-        income: 0,
-        expense: mTwd,
-        unitPrice: mQty > 0 ? round2(mTwd / mQty) : 0,
-        balance: round2(lastBal - mTwd),
-        note: mergedNote
+      z2Rows.forEach(function(x){
+        var lastBal = DATA.zhu2.length ? num(DATA.zhu2[DATA.zhu2.length - 1].balance) : 0;
+        var maxZSeq = DATA.zhu2.reduce(function(mx, z, i){
+          var s = hasVal(z.seq) ? num(z.seq) : (i + 1);
+          return s > mx ? s : mx;
+        }, 0);
+        DATA.zhu2.push({
+          seq: maxZSeq + 1,
+          item: x.name,
+          shipDate: sDate,
+          qty: x.qty > 0 ? x.qty : '',
+          income: 0,
+          expense: x.twd,
+          unitPrice: x.qty > 0 ? round2(x.twd / x.qty) : 0,
+          balance: round2(lastBal - x.twd),
+          tracking: x.group.tracking,
+          note: x.group.note
+        });
+        x.group.items.forEach(function(r){ r.z2Synced = true; });
       });
     }
     if (mark || syncZ2){
@@ -1836,15 +1953,48 @@ function openShipDialog(){
     }
     closeModal();
     renderAll();
-    if (mark && syncZ2) toast('已複製、標記已發未到，並合併寫入「朱二」（' + fmtInt(num($('sdZ2Twd').value)) + ' 元）');
-    else if (syncZ2) toast('已複製並合併寫入「朱二」');
+    if (syncZ2) toast('已複製' + (mark ? '、標記已發未到' : '') + '，並寫入「朱二」' + z2Rows.length + ' 筆（共 ' + fmtInt(z2Total) + ' 元）');
     else if (mark) toast('已複製訊息並標記 ' + items.length + ' 筆為「已發未到」（桔色）');
   });
   $('modalSave').textContent = '複製並標記已發未到';
 
+  function readZ2Rows(){
+    if (!$('sdSyncZ2').checked) return [];
+    var rows = [];
+    $('sdZ2Box').querySelectorAll('[data-z2g]').forEach(function(box){
+      var f = function(k){ return box.querySelector('[data-z2f="' + k + '"]'); };
+      if (!f('on').checked) return;
+      var g = z2Groups[parseInt(box.getAttribute('data-z2g'), 10)];
+      rows.push({ group: g, name: (f('name').value || '').trim() || g.name, qty: num(f('qty').value), twd: round2(f('twd').value) });
+    });
+    return rows;
+  }
+  function refreshZ2Sum(){
+    if (!$('sdZ2Sum')) return;
+    $('sdZ2Box').querySelectorAll('[data-z2g]').forEach(function(box){
+      var f = function(k){ return box.querySelector('[data-z2f="' + k + '"]'); };
+      var g = z2Groups[parseInt(box.getAttribute('data-z2g'), 10)];
+      var lv = checkZhu2Dup(g, { name: (f('name').value || '').trim() || g.name, qty: f('qty').value, twd: f('twd').value, date: $('sdDate').value });
+      if (!g.touched) f('on').checked = lv !== 'dup';
+      var tip = f('tip');
+      tip.style.display = lv ? '' : 'none';
+      tip.style.color = lv === 'dup' ? '#a82216' : '#8a4f06';
+      tip.textContent = lv === 'dup' ? '朱二已經有這一筆（' + (g.tracking ? '運單號或品名' : '品名') + '、發貨日、金額相符），已幫你取消勾選。'
+        : (lv === 'warn' ? '朱二有相近的紀錄，但運單號、發貨日或金額沒有全部相同，請確認是不是同一批。' : '');
+    });
+    var rows = readZ2Rows();
+    $('sdZ2Sum').textContent = rows.length ? rows.length + ' 筆，共 ' + fmtInt(rows.reduce(function(s, x){ return s + x.twd; }, 0)) + ' 元' : '不寫入';
+  }
   $('sdSyncZ2').addEventListener('change', function(){
     $('sdZ2Box').style.display = this.checked ? 'block' : 'none';
+    refreshZ2Sum();
   });
+  $('sdZ2Box').addEventListener('input', function(e){
+    if (e.target.getAttribute('data-z2f') === 'on') z2Groups[parseInt(e.target.closest('[data-z2g]').getAttribute('data-z2g'), 10)].touched = true;
+    refreshZ2Sum();
+  });
+  $('sdDate').addEventListener('input', refreshZ2Sum);
+  refreshZ2Sum();
 
   function getSelectedAddrText(){
     if (!addrs.length){
@@ -1873,7 +2023,7 @@ function openShipDialog(){
     var warnLow = (cw > 0 && cw < 11 && (ui.hkTransport === '海快' || ui.hkTransport === '空運'))
       ? ' <span style="color:#a82216;font-size:11px">（未滿11kg單價較高）</span>' : '';
     var cwLabel = deductKg > 0
-      ? (fmtDec(sumWeight, 2) + ' → ' + cw + ' kg<span style="font-size:11px;color:var(--muted)"> (減' + fmtDec(deductKg, 1) + ')</span>')
+      ? (fmtDec(sumWeight, 2) + ' → ' + cw + ' kg<span style="font-size:13px;color:var(--muted)"> (減' + fmtDec(deductKg, 1) + ')</span>')
       : (fmtDec(sumWeight, 2) + ' → ' + cw + ' kg');
     var freightLabel = extraRmb > 0
       ? ('運費 (' + fmtDec(unitRate, 1) + '/kg + 加收 ' + fmtDec(extraRmb, 0) + ')')
@@ -1888,7 +2038,10 @@ function openShipDialog(){
       baseCW: baseCW, deductKg: deductKg, cw: cw, unitRate: unitRate, baseFreightRmb: baseFreightRmb, extraRmb: extraRmb, freightRmb: freightRmb, credit: credit, needPay: needPay
     });
   }
-  $('sdTransport').addEventListener('change', refreshPreview);
+  $('sdTransport').addEventListener('change', function(){
+    if (this.value === '海運') $('sdMore').open = true;
+    refreshPreview();
+  });
   $('sdDate').addEventListener('input', refreshPreview);
   if ($('sdManageAddr')) $('sdManageAddr').addEventListener('click', function(){
     closeModal();
@@ -2292,29 +2445,33 @@ function openHaikuaiModal(rec){
   var r = rec || { rate: prev.rate, shipRate: prev.shipRate, cat: '', tracking: '', item: '', rmb: '', qty: 1, weight: '', shipDate: '' };
   var body =
     (!isEdit ?
-      '<div style="background:#f3fbf7;border:1.5px solid #9fd4b6;border-radius:10px;padding:9px 11px;margin-bottom:10px">' +
-        '<label style="display:block;font-size:12px;font-weight:800;color:#146c43;margin-bottom:5px">⚡ 快速貼上集運資訊（自動抓取運單號＋重量）</label>' +
-        '<div style="display:flex;gap:6px">' +
-          '<input id="mHkPasteRaw" style="flex:1;padding:7px 10px;border:1px solid #9fd4b6;border-radius:8px;background:#fff;font-size:12.5px;font-family:monospace;outline:none" placeholder="">' +
+      '<div style="background:#f3fbf7;border:1.5px solid #9fd4b6;border-radius:12px;padding:12px 13px;margin-bottom:20px">' +
+        '<label style="display:block;font-size:15px;font-weight:800;color:#146c43;margin-bottom:7px">⚡ 快速貼上集運資訊</label>' +
+        '<div style="display:flex;gap:8px">' +
+          '<input id="mHkPasteRaw" class="big-in" style="flex:1;min-width:0" placeholder="貼上集運那一行">' +
           '<button type="button" class="btn btn-primary btn-sm" id="btnHkParsePaste" style="background:#1f6f52;border-color:#17553e">抓取</button>' +
         '</div>' +
-        '<div id="mHkPasteTip" style="font-size:11.5px;color:#1c6b47;margin-top:4px;min-height:16px">貼上後自動填入運單號與重量（日期為上海入倉日，不會填入發貨日，新單維持「未發」）。</div>' +
+        '<div id="mHkPasteTip" style="font-size:13.5px;color:#1c6b47;margin-top:6px;min-height:16px">自動填入運單號與重量，不會填發貨日。</div>' +
       '</div>' : '') +
-    '<div class="form-grid">' +
-      '<div class="field full"><label>商品名稱 (E欄)</label><input id="mHkItem" value="' + esc(r.item) + '"></div>' +
-      '<div class="field"><label>匯率 (A欄，預設沿用上一筆 ' + esc(prev.rate) + ')</label><input id="mHkRate" type="number" step="0.01" value="' + esc(r.rate) + '"></div>' +
-      '<div class="field"><label>運台單價 (B欄，預設沿用上一筆 ' + esc(prev.shipRate) + ')</label><input id="mHkShip" type="number" step="0.1" value="' + esc(r.shipRate) + '"></div>' +
-      '<div class="field"><label>RMB 總價 (F欄)</label><input id="mHkRmb" type="number" step="0.01" value="' + esc(r.rmb) + '"></div>' +
-      '<div class="field"><label>總重量 kg (H欄)</label><input id="mHkWeight" type="number" step="0.01" value="' + esc(r.weight) + '"></div>' +
-      '<div class="field"><label>數量 (G欄)</label><input id="mHkQty" type="number" step="1" value="' + esc(r.qty) + '"></div>' +
-      '<div class="field"><label>分類 (C欄｜填 2 自動匯入「朱二」)</label><input id="mHkCat" placeholder="" value="' + esc(r.cat) + '"></div>' +
-      '<div class="field"><label>運單號 (D欄)</label><input id="mHkTrack" value="' + esc(r.tracking) + '"></div>' +
-      '<div class="field"><label>發貨日 (P欄)</label><input id="mHkDate" value="' + esc(r.shipDate) + '"></div>' +
-      '<div class="field full"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:#1d5488"><input type="checkbox" class="chk" id="mHkPrepaid" ' + (isPrepaidItem(r) ? 'checked' : '') + '> 朱二已自行付完人民幣貨款（台幣只算運費）</label></div>' +
-      '<div class="field full"><label>尺寸 / 商品註記（同步 Excel 紅色註記與 R欄）</label><textarea id="mHkNote" class="msg-box" style="min-height:80px" placeholder="例如：底部 14.8×8.6、四角圓弧 7.5R...">' + esc(r.note || '') + '</textarea></div>' +
-      (!isEdit ? '<div class="field full"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--accent-dark)"><input type="checkbox" id="mHkSyncZ2" style="width:auto"> 分類為「2」時，同步寫入「朱二」帳本（支出 = 台幣含運）</label></div>' : '') +
+    '<div class="f-sec">商品</div><div class="form-grid">' +
+      '<div class="field">' + fLabel('商品名稱', 'E', true) + '<input id="mHkItem" value="' + esc(r.item) + '"></div>' +
+      '<div class="field">' + fLabel('數量', 'G') + '<input id="mHkQty" type="number" inputmode="decimal" step="1" value="' + esc(r.qty) + '"></div>' +
+      '<div class="field">' + fLabel('分類', 'C') + '<input id="mHkCat" value="' + esc(r.cat) + '"><div class="f-hint">填 2：打包時會寫入「朱二」</div></div>' +
     '</div>' +
-    '<div class="calc-out" id="mHkPreview"></div>';
+    '<div class="f-sec">金額與重量</div><div class="form-grid">' +
+      '<div class="field">' + fLabel('人民幣總價', 'F') + '<input id="mHkRmb" type="number" inputmode="decimal" step="0.01" value="' + esc(r.rmb) + '"></div>' +
+      '<div class="field">' + fLabel('總重量 (kg)', 'H') + '<input id="mHkWeight" type="number" inputmode="decimal" step="0.01" value="' + esc(r.weight) + '"></div>' +
+      '<label class="check-row" style="color:#1d5488"><input type="checkbox" class="chk" id="mHkPrepaid" ' + (isPrepaidItem(r) ? 'checked' : '') + '><span>朱二已付人民幣貨款（台幣只算運費）</span></label>' +
+    '</div>' +
+    '<details class="f-more" ' + (num(r.rate) > 0 && num(r.shipRate) > 0 ? '' : 'open') + '><summary id="mHkRateSum"></summary><div class="form-grid">' +
+      '<div class="field' + (isEdit ? '' : ' is-auto') + '">' + fLabel('匯率', 'A') + '<input id="mHkRate" type="number" inputmode="decimal" step="0.01" value="' + esc(r.rate) + '"></div>' +
+      '<div class="field' + (isEdit ? '' : ' is-auto') + '">' + fLabel('運台單價', 'B') + '<input id="mHkShip" type="number" inputmode="decimal" step="0.1" value="' + esc(r.shipRate) + '"></div>' +
+    '</div></details>' +
+    '<div class="f-sec">物流與註記</div><div class="form-grid">' +
+      '<div class="field">' + fLabel('運單號', 'D') + '<input id="mHkTrack" value="' + esc(r.tracking) + '"></div>' +
+      '<div class="field">' + fLabel('發貨日', 'P') + '<input id="mHkDate" placeholder="還沒發貨就留空" value="' + esc(r.shipDate) + '"></div>' +
+      '<div class="field">' + fLabel('尺寸／商品註記', 'R') + '<textarea id="mHkNote" class="msg-box" style="min-height:100px" placeholder="例如：底部 14.8×8.6、四角圓弧 7.5R">' + esc(r.note || '') + '</textarea></div>' +
+    '</div>';
 
   openModal(isEdit ? '編輯交易紀錄' : '新增交易紀錄', body, function(){
     var item = ($('mHkItem').value || '').trim();
@@ -2334,7 +2491,6 @@ function openHaikuaiModal(rec){
     recalcHaikuaiRow(target);
     if (target.rate > 0) DATA.lastRate = target.rate;
     if (target.shipRate > 0) DATA.lastShipRate = target.shipRate;
-    var syncedZ2 = false;
     if (!isEdit){
       if (!target.shipDate){
         target.shipStatus = 'pending';
@@ -2347,55 +2503,31 @@ function openHaikuaiModal(rec){
       target.seq = maxSeq + 1;
       DATA.haikuai.push(target);
       DATA.hasData = true;
-      var syncEl = $('mHkSyncZ2');
-      if (target.cat === '2' && (!syncEl || syncEl.checked)){
-        var lastBal = DATA.zhu2.length ? num(DATA.zhu2[DATA.zhu2.length - 1].balance) : 0;
-        var maxZSeq = DATA.zhu2.reduce(function(mx, x, i){
-          var s = hasVal(x.seq) ? num(x.seq) : (i + 1);
-          return s > mx ? s : mx;
-        }, 0);
-        var expVal = round2(target.twdTotal);
-        DATA.zhu2.push({
-          seq: maxZSeq + 1,
-          item: target.item,
-          qty: target.qty > 0 ? target.qty : '',
-          income: 0,
-          expense: expVal,
-          unitPrice: target.qty > 0 ? round2(expVal / target.qty) : 0,
-          balance: round2(lastBal - expVal),
-          shipDate: target.shipDate || '',
-          note: target.note || ''
-        });
-        syncedZ2 = true;
-      }
     }
     DATA.updatedAt = nowStamp();
     saveData();
     closeModal();
     renderAll();
     var tsv = [target.rate, target.shipRate, target.cat, target.tracking, target.item, target.rmb, target.qty, target.weight].join('\t');
-    var tipPrefix = syncedZ2 ? '已儲存並同步匯入「朱二」（支出 ' + fmtInt(target.twdTotal) + ' 元）！' : '已儲存「' + target.item + '」（含運 ' + fmtInt(target.twdTotal) + ' 元）。';
+    var tipPrefix = '已儲存「' + target.item + '」（含運 ' + fmtInt(target.twdTotal) + ' 元）。';
     showCopyBanner(tipPrefix + '可一鍵複製 A–H 欄貼回原 Excel，發貨日請貼 P 欄：' + (target.shipDate || '—'), tsv);
-    toast(syncedZ2 ? '已新增交易並同步匯入「朱二」' : (isEdit ? '已更新交易紀錄' : '已新增交易紀錄'));
+    toast(isEdit ? '已更新交易紀錄' : (target.cat === '2' ? '已新增交易，打包時會寫入「朱二」' : '已新增交易紀錄'));
   });
 
-  if (!isEdit && $('mHkSyncZ2')){
-    var catInput = $('mHkCat');
-    var syncBox = $('mHkSyncZ2');
-    function syncCatCheck(){ syncBox.checked = ((catInput.value || '').trim() === '2'); }
-    catInput.addEventListener('input', syncCatCheck);
-    syncCatCheck();
-  }
-
+  $('modalFootInfo').innerHTML = '<div class="calc-out" id="mHkPreview"></div>';
+  ['mHkRate','mHkShip'].forEach(function(id){
+    $(id).addEventListener('input', function(){ this.parentNode.classList.remove('is-auto'); });
+  });
   function updatePrev(){
+    $('mHkRateSum').textContent = '匯率 ' + ($('mHkRate').value || '未填') + '・運台單價 ' + ($('mHkShip').value || '未填') + (!isEdit && $('mHkRate').parentNode.classList.contains('is-auto') && $('mHkShip').parentNode.classList.contains('is-auto') ? '（沿用上一筆，點這裡可改）' : '（點這裡可改）');
     var isPp = $('mHkPrepaid').checked;
     var rmbForCalc = isPp ? 0 : num($('mHkRmb').value);
     var tot = ((num($('mHkShip').value) * num($('mHkWeight').value)) + rmbForCalc) * num($('mHkRate').value);
     var q = num($('mHkQty').value);
     var unit = q > 0 ? tot / q : 0;
     $('mHkPreview').innerHTML =
-      '<div><div class="co-label">預估台幣總價' + (isPp ? '（僅運費）' : '含運') + ' (I欄)</div><div class="co-val">' + fmtInt(tot) + '</div></div>' +
-      '<div><div class="co-label">預估單件台幣 (J欄)</div><div class="co-val">' + fmtDec(unit, 1) + '</div></div>';
+      '<div><div class="co-label">台幣總價' + (isPp ? '（僅運費）' : '含運') + '</div><div class="co-val">' + fmtInt(tot) + '</div></div>' +
+      '<div><div class="co-label">預估單件台幣</div><div class="co-val">' + fmtDec(unit, 1) + '</div></div>';
   }
   ['mHkRate','mHkShip','mHkRmb','mHkWeight','mHkQty'].forEach(function(id){
     $(id).addEventListener('input', updatePrev);
@@ -2590,6 +2722,7 @@ function renderZhu2Into(body, rerender){
       (obj.row.item || '').toLowerCase().indexOf(q) > -1 ||
       (obj.row.shipDate || '').toLowerCase().indexOf(q) > -1 ||
       (obj.row.note || '').toLowerCase().indexOf(q) > -1 ||
+      String(obj.row.tracking || '').toLowerCase().indexOf(q) > -1 ||
       String(obj.seq).indexOf(q) > -1 ||
       fmtSeq(obj.seq, obj.row.shipDate).indexOf(q) > -1;
   });
@@ -2644,7 +2777,7 @@ function renderZhu2Into(body, rerender){
         var tsv = [r.item, r.qty, r.income || '', r.expense || ''].join('\t');
         return '<tr class="' + rowCls + '">' +
           '<td class="ctr no-print"><input type="checkbox" class="chk" data-z2-sel="' + obj.idx + '" ' + (isSel?'checked':'') + ' aria-label="勾選請款"></td>' +
-          '<td class="ctr mono" style="color:var(--muted)">' + esc(fmtSeq(obj.seq, r.shipDate)) + '</td><td style="white-space:nowrap;color:var(--muted)">' + esc(r.shipDate || '—') + '</td><td class="z2-name">' + esc(r.item) +
+          '<td class="ctr mono" style="color:var(--muted)">' + esc(fmtSeq(obj.seq, r.shipDate)) + '</td><td style="white-space:nowrap;color:var(--muted)">' + esc(r.shipDate || '—') + '</td><td class="z2-name">' + esc(r.item) + (r.tracking ? '<div class="mono" style="font-size:11.5px;color:var(--muted)">運單 ' + esc(r.tracking) + '</div>' : '') +
             (isPrepaidItem(r) ? '<br><span class="prepaid-chip" title="朱二已付貨款，此處僅計運費">已付貨款・僅運費</span>' : '') +
             (r.note ? (isPrepaidItem(r) ? '' : '<br>') + '<button type="button" class="note-chip" data-z2-note="' + obj.idx + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') +
           '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num amt-in">' + (r.income?fmtInt(r.income):'') + '</td><td class="num amt-out">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num" style="color:var(--muted)">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num ' + balCls + '">' + fmtInt(r.balance) + '</td>' +
@@ -2893,12 +3026,12 @@ function renderZhu2Into(body, rerender){
     var cur = editRec || { item:'', qty:'', income:'', expense:'', shipDate: todayISO().replace(/-/g,'/') };
     openModal(isEd ? '編輯朱二紀錄' : '新增朱二紀錄',
       '<div class="form-grid">' +
-        '<div class="field full"><label>明細 (A欄)</label><input id="mZ2Item" value="' + esc(cur.item) + '"></div>' +
-        '<div class="field"><label>發貨日 (G欄)</label><input id="mZ2Date" placeholder="例如：2026/12/21" value="' + esc(cur.shipDate || '') + '"></div>' +
-        '<div class="field"><label>數量 (B欄)</label><input id="mZ2Qty" type="number" step="1" value="' + esc(cur.qty) + '"></div>' +
-        '<div class="field"><label>入帳 (C欄)</label><input id="mZ2In" type="number" step="1" value="' + esc(cur.income || '') + '"></div>' +
-        '<div class="field"><label>台幣支出 (D欄)</label><input id="mZ2Out" type="number" step="1" value="' + esc(cur.expense || '') + '"></div>' +
-        '<div class="field full"><label>尺寸 / 商品註記 (H欄)</label><textarea id="mZ2Note" class="msg-box" style="min-height:80px" placeholder="同海快註記內容">' + esc(cur.note || '') + '</textarea></div>' +
+        '<div class="field full">' + fLabel('明細', 'A', true) + '<input id="mZ2Item" value="' + esc(cur.item) + '"></div>' +
+        '<div class="field">' + fLabel('發貨日', 'G') + '<input id="mZ2Date" placeholder="例如：2026/12/21" value="' + esc(cur.shipDate || '') + '"></div>' +
+        '<div class="field">' + fLabel('數量', 'B') + '<input id="mZ2Qty" type="number" step="1" value="' + esc(cur.qty) + '"></div>' +
+        '<div class="field">' + fLabel('入帳', 'C') + '<input id="mZ2In" type="number" step="1" value="' + esc(cur.income || '') + '"></div>' +
+        '<div class="field">' + fLabel('台幣支出', 'D') + '<input id="mZ2Out" type="number" step="1" value="' + esc(cur.expense || '') + '"></div>' +
+        '<div class="field full">' + fLabel('尺寸 / 商品註記', 'H') + '<textarea id="mZ2Note" class="msg-box" style="min-height:80px" placeholder="同海快註記內容">' + esc(cur.note || '') + '</textarea></div>' +
       '</div>',
       function(){
         var item = ($('mZ2Item').value||'').trim(); if(!item){ toast('請填明細'); return; }
@@ -2983,7 +3116,7 @@ function renderZhu2Into(body, rerender){
 function renderZhu2Tab(){
   var el = $('view-zhu2');
   if (!DATA.hasData && !DATA.zhu2.length){
-    renderEmptyBox(el, '朱二帳本', '匯入 Excel 後即可檢視朱二明細；或於「交易明細」新增且分類填 2 時會自動匯入這裡。');
+    renderEmptyBox(el, '朱二帳本', '匯入 Excel 後即可檢視朱二明細；或於「交易明細」把分類填 2，打包發貨時會寫入這裡。');
     return;
   }
   renderZhu2Into(el, renderZhu2Tab);
@@ -3765,7 +3898,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.36').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.37').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
