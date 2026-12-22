@@ -1,9 +1,10 @@
-const CACHE = 'pppchin8-ali-v4.28';
+const CACHE = 'pppchin8-ali-v4.29';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './icons/icon.svg?v=1.7',
+  './icons/icon.png?v=4.29',
+  './icons/apple-touch-icon.png?v=4.29',
   './vendor/xlsx.full.min.js'
 ];
 

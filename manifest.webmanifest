@@ -1,5 +1,5 @@
 {
-  "name": "SO里・pppchin8",
+  "name": "SO里",
   "short_name": "SO里",
   "start_url": "./",
   "display": "standalone",
@@ -7,10 +7,16 @@
   "theme_color": "#f5a65b",
   "icons": [
     {
-      "src": "icons/icon.svg?v=1.7",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "icons/icon.png?v=4.29",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/apple-touch-icon.png?v=4.29",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
