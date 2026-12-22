@@ -7,8 +7,8 @@
 <meta name="googlebot" content="noindex,nofollow,noarchive">
 <meta name="theme-color" content="#f5a65b">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="有購好丸">
-<title>有購好丸・pppchin8</title>
+<meta name="apple-mobile-web-app-title" content="SO里">
+<title>SO里・pppchin8</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=1.7">
 <link rel="apple-touch-icon" href="icons/icon.svg?v=1.7">
@@ -298,7 +298,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 <div id="xian-gate">
   <div class="gate-card">
     <div class="gate-logo">里</div>
-    <h2 class="gate-title">有購好丸</h2>
+    <h2 class="gate-title">SO里</h2>
     <p class="gate-sub">請輸入密碼解鎖（本機裝置會記住）</p>
     <input id="gateInput" class="gate-input" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••">
     <button id="gateBtn" class="gate-btn" type="button">解鎖進入</button>
@@ -313,8 +313,8 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
       <div class="brand-icon">里</div>
       <div>
         <div class="brand-title">
-          <h1>有購好丸</h1>
-          <span class="ver-badge" id="verTop">v4.25</span>
+          <h1>SO里</h1>
+          <span class="ver-badge" id="verTop">v4.26</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -374,7 +374,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
   <section class="view" id="view-others"></section>
 
   <footer class="footer">
-    <div>有購好丸 <span id="verFoot">v4.25</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
+    <div>SO里 <span id="verFoot">v4.26</span>｜純本機離線運作，可搭配 Excel／JSON 自行上傳雲端</div>
     <div class="hint">安全設計：匯入為唯讀解析，匯出 Excel 皆另存新檔；表格支援上下與左右滑動，右側「操作」欄固定顯示方便修改與刪除。</div>
   </footer>
 </div>
@@ -401,7 +401,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.25';
+var APP_VERSION = 'v4.26';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1290,7 +1290,7 @@ function buildPrettyWorkbook(){
 function exportExcel(){
   if (!DATA.hasData){ toast('目前沒有資料可匯出'); return; }
   var wb = buildPrettyWorkbook();
-  var fname = '有購好丸_專業報表_' + todayISO().replace(/-/g,'') + '.xlsx';
+  var fname = 'SO里_專業報表_' + todayISO().replace(/-/g,'') + '.xlsx';
   XLSX.writeFile(wb, fname);
   toast('已匯出專業報表：' + fname + '（最新排序＋欄寬與千分位）');
 }
@@ -1320,7 +1320,7 @@ function exportJson(){
   var blob = new Blob([JSON.stringify(DATA, null, 2)], { type: 'application/json;charset=utf-8' });
   var a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = '有購好丸_備份_' + todayISO().replace(/-/g,'') + '.json';
+  a.download = 'SO里_備份_' + todayISO().replace(/-/g,'') + '.json';
   a.click();
   setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
   toast('已匯出 JSON 備份');
@@ -1429,7 +1429,7 @@ function renderOverview(){
   if (!DATA.hasData){
     el.innerHTML =
       '<div class="card empty">' +
-      '<h3>歡迎使用有購好丸（pppchin8）</h3>' +
+      '<h3>歡迎使用 SO里（pppchin8）</h3>' +
       '<p>本 APP 為安全空殼，不含任何預設個資或金額。請匯入您的 14 工作表 Excel，即可於手機／電腦離線檢視、分析與試算。</p>' +
       '<button type="button" class="btn btn-primary" onclick="document.getElementById(\'fileImportXlsx\').click()">匯入 Excel (.xlsx)</button>' +
       '</div>' +
@@ -3645,7 +3645,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.25').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.26').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
