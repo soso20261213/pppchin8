@@ -549,7 +549,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.47';
+var APP_VERSION = 'v4.48';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -578,7 +578,6 @@ var ui = {
 var modalSaveFn = null;
 var modalDirty = false;
 var activeFileHandle = null;
-var openFilled = 0;
 
 function emptyData(){
   return {
@@ -777,9 +776,6 @@ function loadData(){
       fixPrepaidHaikuai(DATA);
       syncZhu2NotesFromHaikuai(DATA);
       recalcZhu2Balances(DATA);
-      // 不算成這台的修改，免得兩台電腦被誤判成都改過
-      openFilled = fillZhu2Dates();
-      if (openFilled) saveData({ keepSyncMeta: true });
     }
   } catch(e){}
 }
@@ -1204,7 +1200,6 @@ function parseWorkbook(wb, filename, extras){
   syncZhu2NotesFromHaikuai(next);
   next.hasData = true;
   DATA = next;
-  fillZhu2Dates();
   saveData();
   ui.hkPage = 1;
   ui.hkShipFilter = 'all';
@@ -1532,7 +1527,6 @@ function importJson(file){
       var parsed = JSON.parse(e.target.result);
       DATA = Object.assign(emptyData(), parsed);
       fixPrepaidHaikuai(DATA);
-      fillZhu2Dates();
       DATA.hasData = true;
       DATA.updatedAt = nowStamp();
       saveData();
@@ -2059,11 +2053,11 @@ function recentDate(v){
   var x = ymdTime(v);
   return !!x && Math.abs(Date.now() - x) <= 46 * 86400000;
 }
-/* 對應「交易明細分類 2」和「朱二」：回傳 { sent: 交易 id → 朱二紀錄, fills: 可補發貨日的 {row, date} }。
+/* 對應「交易明細分類 2」和「朱二」：回傳 { sent: 交易 id → 朱二紀錄, sure: 確定對應的, dups: 重複傳送的 }。只核對，不改資料。
    依序用：手動上傳時記下的來源、同運單號的舊合併紀錄、品名＋發貨日＋金額；
-   朱二沒填日期的只比品名和金額，而且兩邊筆數相同或日期只有一種才補日期，分不清就不補 */
+   朱二沒填日期的只比品名和金額 */
 function matchZhu2(){
-  var sent = {}, used = [], fills = [], sure = {}, dups = [];
+  var sent = {}, used = [], sure = {}, dups = [];
   var hkById = {}, cat2 = [];
   DATA.haikuai.forEach(function(h){
     hkById[h.id] = h;
@@ -2072,13 +2066,6 @@ function matchZhu2(){
   function link(i, list){
     used[i] = true;
     list.forEach(function(h){ sent[h.id] = DATA.zhu2[i]; });
-  }
-  function fill(i, list){
-    var z = DATA.zhu2[i], days = {};
-    if (String(z.shipDate || '').trim()) return;
-    list.forEach(function(h){ days[normYmd(h.shipDate)] = h.shipDate; });
-    var keys = Object.keys(days);
-    if (keys.length === 1 && /^\d{8}$/.test(keys[0])) fills.push({ row: z, date: formatExcelDate(days[keys[0]]) });
   }
   function sameAmt(z, h){
     var e = num(z.expense);
@@ -2090,7 +2077,7 @@ function matchZhu2(){
     var src = all.filter(function(h){ return !sent[h.id]; });
     // 同一筆交易已經有別的朱二紀錄了：這筆就是重複傳送
     if (all.length && !src.length){ used[i] = true; dups.push({ hk: all[0], keep: sent[all[0].id], extra: z }); }
-    if (src.length){ link(i, src); fill(i, src); src.forEach(function(h){ sure[h.id] = true; }); }
+    if (src.length){ link(i, src); src.forEach(function(h){ sure[h.id] = true; }); }
   });
   var byTrack = {}, byName = {};
   cat2.forEach(function(h){
@@ -2104,7 +2091,7 @@ function matchZhu2(){
     if (used[i] || !t || !(num(z.expense) > 0)) return;
     var set = free(byTrack[t]);
     if (set.length < 2 || Math.abs(set.reduce(function(s, h){ return s + num(h.twdTotal); }, 0) - num(z.expense)) >= 1) return;
-    link(i, set); fill(i, set);
+    link(i, set);
   });
   DATA.zhu2.forEach(function(z, i){
     var zd = normYmd(z.shipDate);
@@ -2122,13 +2109,10 @@ function matchZhu2(){
     DATA.zhu2.forEach(function(p, j){
       if (!used[j] && !String(p.shipDate || '').trim() && Math.abs(num(p.expense) - num(z.expense)) < 1 && zhu2ProductKey(p.item) === k) peers.push(j);
     });
-    var even = peers.length === list.length;
-    var oneDay = list.every(function(h){ return normYmd(h.shipDate) === normYmd(list[0].shipDate); });
     peers.forEach(function(j, n){
       used[j] = true;
       if (!list[n]) return;
       link(j, [list[n]]);
-      if (even || oneDay) fill(j, [list[n]]);
     });
   });
   // 交易改回「未發」日期會清空，朱二那筆還留著日期：45 天內、同品名同金額的仍算同一筆
@@ -2153,7 +2137,7 @@ function matchZhu2(){
     var t = num(d.hk.twdTotal);
     if (Math.abs(num(d.keep.expense) - t) >= 1 && Math.abs(num(d.extra.expense) - t) < 1){ var k = d.keep; d.keep = d.extra; d.extra = k; }
   });
-  return { sent: sent, fills: fills, sure: sure, dups: dups };
+  return { sent: sent, sure: sure, dups: dups };
 }
 /* 交易明細畫面上的序號，例如 20261535 */
 function hkSeqLabel(h){
@@ -2173,12 +2157,6 @@ function zhu2SrcSeqs(){
     var x = by.get(z);
     return x ? { text: x.list.join('、'), sure: x.sure } : null;
   });
-}
-/* 打開或載入資料時：交易已有發貨日、朱二那筆還空著的，補上日期。只補空白，不改金額也不新增紀錄 */
-function fillZhu2Dates(){
-  var fills = matchZhu2().fills;
-  fills.forEach(function(f){ f.row.shipDate = f.date; });
-  return fills.length;
 }
 /* 按類別鍵「2」：還沒傳就寫入朱二，已經傳過就顯示那一筆 */
 function sendToZhu2(h, force){
@@ -2263,7 +2241,6 @@ function openZhu2Sent(h, z){
     function(){
       if (guess){
         z.srcIds = [h.id];
-        fillZhu2Dates();
         if (!diff){ saveData(); toast('已核對：朱二這筆是交易序號 ' + hkSeqLabel(h)); }
       }
       if (diff){
@@ -4125,7 +4102,6 @@ function applyRemoteData(remote, cfg){
   DATA = Object.assign(emptyData(), remote);
   fixPrepaidHaikuai(DATA);
   syncZhu2NotesFromHaikuai(DATA);
-  fillZhu2Dates();
   saveData({ keepSyncMeta: true });
   cfg.lastSyncedTs = num(DATA.syncTs);
   cfg.lastSyncedRev = Math.round(num(DATA.syncRev));
@@ -4465,7 +4441,6 @@ function openNewerModal(hit, both){
       DATA = Object.assign(emptyData(), d, { hasData: true, syncVec: v });
       bkCfg({ vec: v });
       fixPrepaidHaikuai(DATA);
-      fillZhu2Dates();
       ui.hkSelected = {};
       ui.z2Selected = {};
       saveData({ keepSyncMeta: true });
@@ -4637,7 +4612,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.47').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.48').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
@@ -4648,7 +4623,6 @@ initGate();
 loadData();
 bindEvents();
 renderAll();
-if (openFilled) toast('已自動補上朱二 ' + openFilled + ' 筆發貨日');
 initBackup();
 
 })();
