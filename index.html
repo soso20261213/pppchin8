@@ -402,7 +402,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.33';
+var APP_VERSION = 'v4.34';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -462,6 +462,21 @@ function emptyData(){
 
 /* ---------- Utilities ---------- */
 function $(id){ return document.getElementById(id); }
+function bindImeSearch(el, onSearch){
+  if (!el) return;
+  var composing = false;
+  var run = function(){
+    var pos = el.value.length;
+    try { if (typeof el.selectionStart === 'number') pos = el.selectionStart; } catch(err){}
+    onSearch(el.value, pos);
+  };
+  el.addEventListener('compositionstart', function(){ composing = true; });
+  el.addEventListener('compositionend', function(){ composing = false; run(); });
+  el.addEventListener('input', function(e){
+    if (composing || (e && e.isComposing)) return;
+    run();
+  });
+}
 function esc(s){
   return String(s == null ? '' : s)
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
@@ -2056,22 +2071,6 @@ function renderHaikuai(){
   if ($('hkBarTransport')) $('hkBarTransport').addEventListener('change', function(){ ui.hkTransport = this.value; renderHaikuai(); });
   if ($('btnOpenShipDialog')) $('btnOpenShipDialog').addEventListener('click', openShipDialog);
   if ($('btnClearSel')) $('btnClearSel').addEventListener('click', function(){ ui.hkSelected = {}; renderHaikuai(); });
-
-function bindImeSearch(el, onSearch){
-  if (!el) return;
-  var composing = false;
-  var run = function(){
-    var pos = el.value.length;
-    try { if (typeof el.selectionStart === 'number') pos = el.selectionStart; } catch(err){}
-    onSearch(el.value, pos);
-  };
-  el.addEventListener('compositionstart', function(){ composing = true; });
-  el.addEventListener('compositionend', function(){ composing = false; run(); });
-  el.addEventListener('input', function(e){
-    if (composing || (e && e.isComposing)) return;
-    run();
-  });
-}
 
   var sEl = $('hkSearch');
   bindImeSearch(sEl, function(val, pos){
@@ -3765,7 +3764,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.33').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.34').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
