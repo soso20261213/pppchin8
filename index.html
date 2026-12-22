@@ -149,8 +149,9 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 .st-sel.st-pending{background:#f4f2ee;border-color:#ccc6bc;color:#4a433b}
 .note-chip{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:6px;background:#fff4d6;border:1px solid #e6c67c;color:#7a4e05;font-size:11px;font-weight:700;cursor:pointer;max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .note-chip:hover{background:#ffe9b0}
-.link-chip{display:inline-block;margin-top:4px;padding:4px 10px;border-radius:8px;background:#e6f2fc;border:1px solid #9cc4e8;color:#1d5488;font-size:12.5px;font-weight:700;text-decoration:none;white-space:nowrap}
+.link-chip{display:inline-block;position:relative;margin-left:6px;padding:0 5px;border-radius:5px;background:#f1f7fd;border:1px solid #bcd6ee;color:#1d5488;font-size:10.5px;line-height:1.5;vertical-align:middle;font-weight:700;text-decoration:none;white-space:nowrap}
 .link-chip:hover{background:#d3e8fa}
+.link-chip::after{content:'';position:absolute;inset:-8px -6px -2px} /* 看起來小，手指仍點得到 */
 #leaveBg{position:fixed;inset:0;z-index:9500;background:rgba(40,34,28,.55);display:none;align-items:center;justify-content:center;padding:20px}
 #leaveBg.open{display:flex}
 .leave-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px 20px;width:100%;max-width:360px;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.3)}
@@ -505,7 +506,7 @@ tfoot td{background:var(--accent-soft);font-weight:800;border-top:2px solid var(
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.39';
+var APP_VERSION = 'v4.40';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2296,9 +2297,9 @@ function renderHaikuai(){
           '</select></td>' +
           '<td style="white-space:nowrap">' + esc(dateLabel) + '</td>' +
           '<td><strong>' + esc(r.item || '—') + '</strong>' +
+            (extractLink(r.link) ? '<a class="link-chip" href="' + esc(extractLink(r.link)) + '" target="_blank" rel="noopener noreferrer" title="開啟商品頁" aria-label="開啟商品頁">連結</a>' : '') +
             (isPrepaidItem(r) ? '<br><span class="prepaid-chip" title="朱二已付貨款，此處僅計運費">已付貨款・僅運費</span>' : '') +
             (r.note ? (isPrepaidItem(r) ? '' : '<br>') + '<button type="button" class="note-chip" data-hk-note="' + esc(r.id) + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') +
-            (extractLink(r.link) ? '<div><a class="link-chip" href="' + esc(extractLink(r.link)) + '" target="_blank" rel="noopener noreferrer">開啟商品</a></div>' : '') +
           '</td>' +
           '<td class="ctr">' + (String(r.cat || '').trim() ? '<span class="tag' + (String(r.cat).trim() === '2' ? ' tag-cat2' : '') + '">' + esc(r.cat) + '</span>' : '') + '</td>' +
           '<td class="num">' + (num(r.rate) > 0 ? fmtDec(r.rate, 2) : '—') + '</td>' +
@@ -4025,7 +4026,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.39').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.40').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });
