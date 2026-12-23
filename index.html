@@ -579,7 +579,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.71';
+var APP_VERSION = 'v4.72';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1034,6 +1034,32 @@ function orderSiblings(h){
   return DATA.haikuai.filter(function(x){
     return x !== h && !hasBoxes(x) && orderBase(x.tracking) === b && zhu2ProductKey(x.item) === k && String(x.cat || '') === String(h.cat || '');
   });
+}
+/* 這個序號能不能當某一箱的原序號：是整筆自己的，或已經空出來、別的箱子也沒用 */
+function boxSeqFree(h, n){
+  return n > 0 && DATA.haikuai.every(function(x){
+    if (x === h) return !x.boxes.some(function(b){ return num(b.n) === n; });
+    return hkSeqNo(x) !== n && !(hasBoxes(x) && x.boxes.some(function(b){ return num(b.n) === n; }));
+  });
+}
+/* v4.70 併箱時沒記原序號：已知的箱子「序號 − 尾碼」都相同，就照尾碼推出缺的。不確定的不填 */
+function fillBoxSeqs(){
+  DATA.haikuai.forEach(function(h){
+    if (!hasBoxes(h) || h.boxes.every(function(b){ return hasVal(b.n); })) return;
+    function tail(b){ var m = boxKey(b.t).match(/-(\d{1,3})$/); return m ? +m[1] : 0; }
+    var known = h.boxes.filter(function(b){ return hasVal(b.n); }), base = orderBase(h.boxes[0].t);
+    if (known.length < 2 || !base || !h.boxes.every(function(b){ return orderBase(b.t) === base; })) return;
+    var gap = num(known[0].n) - tail(known[0]);
+    if (!known.every(function(b){ return num(b.n) - tail(b) === gap; })) return;
+    h.boxes.forEach(function(b){ if (!hasVal(b.n) && boxSeqFree(h, gap + tail(b))) b.n = gap + tail(b); });
+    sortBoxes(h);
+  });
+}
+function sortBoxes(h){
+  if (!hasBoxes(h) || !h.boxes.every(function(b){ return hasVal(b.n); })) return;
+  h.boxes.sort(function(a, b){ return num(a.n) - num(b.n); });
+  h.tracking = h.boxes.map(function(b){ return b.t; }).filter(Boolean).join('、');
+  delete ui.hkBoxSel[h.id];
 }
 /* 一串序號寫短一點：1504–1512、1520 */
 function seqRange(ns){
@@ -2491,6 +2517,7 @@ function realNote(v){
    朱二的日期自動帶交易明細的發貨日。autoDate 記下自動帶的日期：和現在的日期一樣才算自動，
    會跟著交易明細改；使用者自己改過就不一樣，不再動它 */
 function syncZhu2FromHk(){
+  fillBoxSeqs();
   function isAuto(z){ return !!z.autoDate && z.autoDate === z.shipDate; }
   var open = DATA.zhu2.filter(function(z){ return !String(z.shipDate || '').trim() || isAuto(z); });
   // 先當作沒填再比對，免得舊的自動日期影響配對
@@ -3610,8 +3637,13 @@ function openHaikuaiModal(rec, joinNow){
     target.qty = num($('mHkQty').value);
     target.cat = ($('mHkCat').value || '').trim();
     target.tracking = ($('mHkTrack').value || '').trim();
-    bxNow.forEach(function(b){ delete b.src; });
-    if (bxNow.length > 1){ target.boxes = bxNow; syncBoxes(target); }
+    var badN = bxNow.filter(function(b, i){
+      return b.nEdit && hasVal(b.n) && (DATA.haikuai.some(function(x){ return x !== rec && bxMerged.indexOf(x) < 0 && (hkSeqNo(x) === num(b.n) || hasBoxes(x) && x.boxes.some(function(o){ return num(o.n) === num(b.n); })); }) ||
+        bxNow.some(function(o, j){ return j !== i && num(o.n) === num(b.n); }));
+    })[0];
+    if (badN){ toast('原序號 ' + badN.n + ' 已經有別筆在用，請檢查'); return; }
+    bxNow.forEach(function(b){ delete b.src; delete b.nEdit; });
+    if (bxNow.length > 1){ target.boxes = bxNow; syncBoxes(target); sortBoxes(target); }
     else {
       delete target.boxes;
       if (bxNow.length === 1){ target.tracking = bxNow[0].t; target.weight = num(bxNow[0].w); }
@@ -3680,7 +3712,8 @@ function openHaikuaiModal(rec, joinNow){
           '<input data-bx="w" data-i="' + i + '" placeholder="重量 kg" inputmode="decimal" autocomplete="off" aria-label="第 ' + (i + 1) + ' 箱重量" value="' + (num(b.w) > 0 ? esc(b.w) : '') + '">' +
           '<input data-bx="q" data-i="' + i + '" inputmode="numeric" autocomplete="off" aria-label="第 ' + (i + 1) + ' 箱數量" value="' + (hasVal(b.q) ? esc(b.q) : '') + '">' +
           '<button type="button" class="btn btn-sm btn-warn" data-bx-del="' + i + '" aria-label="刪除第 ' + (i + 1) + ' 箱" style="padding:0">✕</button>' +
-          '<div class="bx-amt" data-bx-amt="' + i + '"></div></div>';
+          '<div class="bx-amt" data-bx-amt="' + i + '"></div>' +
+          (isEdit && !hasVal(b.n) || b.nEdit ? '<input data-bx="n" data-i="' + i + '" inputmode="numeric" autocomplete="off" style="grid-column:1/-1" placeholder="第 ' + (i + 1) + ' 箱原本的序號，沒有就不用填" aria-label="第 ' + (i + 1) + ' 箱原序號" value="' + (hasVal(b.n) ? esc(b.n) : '') + '">' : '') + '</div>';
       }).join('') +
       '<div id="bxSum" style="font-size:14px;margin:2px 0 8px"></div>' +
       (sibs.length ? '<div style="margin-bottom:8px"><button type="button" class="btn btn-sm btn-primary" id="bxSibs">同單號還有 ' + sibs.length + ' 筆（' + esc(seqRange(sibs.map(hkSeqNo))) + '），全部併進來</button></div>' : '') +
@@ -3696,6 +3729,11 @@ function openHaikuaiModal(rec, joinNow){
       inp.addEventListener('input', function(){
         var b = bx[+inp.getAttribute('data-i')], f = inp.getAttribute('data-bx'), v = inp.value.trim();
         if (f === 't') b.t = v;
+        else if (f === 'n'){
+          var nn = /^20\d\d\d{3,}$/.test(v) ? Number(v.slice(4)) : Number(v);
+          b.nEdit = true;
+          if (nn > 0) b.n = nn; else delete b.n;
+        }
         else if (f === 'w') b.w = num(v.replace(/\s*(kg|公斤)$/i, ''));
         else if (/^\d+(\.\d+)?$/.test(v)) b.q = num(v); else delete b.q;
         calcBoxes();
