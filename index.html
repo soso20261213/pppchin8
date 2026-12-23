@@ -559,7 +559,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.56';
+var APP_VERSION = 'v4.57';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -760,13 +760,44 @@ function syncZhu2NotesFromHaikuai(d){
   return updated;
 }
 
-function recalcZhu2Balances(d){
+/* 朱二照加入順序，由舊到新 */
+function zhu2Entries(list){
+  return list.map(function(r, i){
+    return { row: r, seq: hasVal(r.seq) ? num(r.seq) : (i + 1), idx: i };
+  }).sort(function(a, b){ return a.seq - b.seq || a.idx - b.idx; });
+}
+/* 朱二的顯示順序，由舊到新：
+   ・有清單序號、已到台：照清單序號歸位，後來才補的也一樣
+   ・有清單序號、還沒到台：先留在加入時的位置，到台後才歸位
+   ・沒有清單序號（入帳、其他費用）：留在加入時的位置，跟著前一筆順序正常的紀錄 */
+function zhu2Order(srcSeqs){
+  var src = srcSeqs || zhu2SrcSeqs();
+  var list = zhu2Entries(DATA.zhu2);
+  list.forEach(function(o){ o.src = src[o.idx]; o.n = o.src ? o.src.n : null; });
+  // 找出原本就由小到大的最長一串當基準，少數後補的不會把別筆帶走
+  var tails = [], prev = [];
+  list.forEach(function(o, i){
+    if (o.n === null) return;
+    var lo = 0, hi = tails.length;
+    while (lo < hi){ var mid = (lo + hi) >> 1; if (list[tails[mid]].n <= o.n) lo = mid + 1; else hi = mid; }
+    prev[i] = lo ? tails[lo - 1] : -1;
+    tails[lo] = i;
+  });
+  for (var k = tails.length ? tails[tails.length - 1] : -1; k >= 0; k = prev[k]) list[k].base = true;
+  var at = -1;
+  list.forEach(function(o, i){
+    if (o.base) at = o.n;
+    o.key = o.n === null ? at : (o.base || o.src.here) ? o.n : Math.max(o.n, at);
+    o.tail = o.n === o.key ? 0 : 1;
+    o.i = i;
+  });
+  return list.sort(function(a, b){ return a.key - b.key || a.tail - b.tail || a.i - b.i; });
+}
+function recalcZhu2Balances(d, order){
   var target = d || DATA;
   if (!target || !Array.isArray(target.zhu2) || !target.zhu2.length) return;
-  var ordered = target.zhu2.map(function(r, i){
-    return { row: r, seq: hasVal(r.seq) ? num(r.seq) : (i + 1), idx: i };
-  });
-  ordered.sort(function(a, b){ return a.seq - b.seq || a.idx - b.idx; });
+  // 目前的帳本照畫面順序（清單序號）累計；匯入中的資料還沒對序號，先照加入順序
+  var ordered = target === DATA ? (order || zhu2Order()) : zhu2Entries(target.zhu2);
   var bal = 0;
   ordered.forEach(function(obj){
     bal += num(obj.row.income) - num(obj.row.expense);
@@ -1398,22 +1429,18 @@ function buildPrettyWorkbook(){
   XLSX.utils.book_append_sheet(wb, wsHk, '交易明細');
 
   // 2. 朱二（先由舊到新計算正確累計餘額，再依 APP 排序反轉為最新在最上）
-  var z2List = DATA.zhu2.map(function(r, i){
-    return { row: r, seq: hasVal(r.seq) ? num(r.seq) : (i + 1) };
-  });
-  z2List.sort(function(a, b){ return a.seq - b.seq; });
+  var z2List = zhu2Order();
   var bal = 0;
   z2List.forEach(function(obj){
     bal += num(obj.row.income) - num(obj.row.expense);
     obj.runBal = round2(bal);
   });
-  z2List.sort(function(a, b){ return b.seq - a.seq; });
+  z2List.reverse();
 
-  var srcSeqs = zhu2SrcSeqs();
   var z2AoA = [['清單序號','發貨日','明細','數量','入帳','台幣支出','單價','餘額','尺寸備註']];
   z2List.forEach(function(obj){
     var r = obj.row;
-    var src = srcSeqs[DATA.zhu2.indexOf(r)];
+    var src = obj.src;
     z2AoA.push([
       src ? src.text + (src.sure ? '' : ' ?') : '',
       r.shipDate || '',
@@ -2203,6 +2230,9 @@ function matchZhu2(){
   });
   return { sent: sent, sure: sure, dups: dups };
 }
+function hkSeqNo(h){
+  return hasVal(h.seq) ? num(h.seq) : DATA.haikuai.indexOf(h) + 1;
+}
 /* 交易明細畫面上的序號，例如 20261535 */
 function hkSeqLabel(h){
   return fmtSeq(hasVal(h.seq) ? h.seq : DATA.haikuai.indexOf(h) + 1, h.shipDate);
@@ -2228,16 +2258,18 @@ function zhu2SrcSeqs(){
   DATA.haikuai.forEach(function(h){
     var z = m.sent[h.id];
     if (!z) return;
-    if (!by.has(z)) by.set(z, { list: [], sure: true });
+    if (!by.has(z)) by.set(z, { list: [], sure: true, n: Infinity, here: true });
     by.get(z).list.push(hkSeqLabel(h));
+    by.get(z).n = Math.min(by.get(z).n, hkSeqNo(h));
+    if (getShipStatus(h) !== 'received') by.get(z).here = false;
     if (!m.sure[h.id] && !isAutoSeq(h)) by.get(z).sure = false;
   });
   var dup = new Map();
-  m.dups.forEach(function(d){ dup.set(d.extra, hkSeqLabel(d.hk)); });
+  m.dups.forEach(function(d){ dup.set(d.extra, d.hk); });
   return DATA.zhu2.map(function(z){
     var x = by.get(z);
-    if (!x && dup.has(z)) return { text: '重複 ' + dup.get(z), sure: true, dup: true };
-    return x ? { text: x.list.join('、'), sure: x.sure } : null;
+    if (!x && dup.has(z)) return { text: '重複 ' + hkSeqLabel(dup.get(z)), sure: true, dup: true, n: hkSeqNo(dup.get(z)), here: getShipStatus(dup.get(z)) === 'received' };
+    return x ? { text: x.list.join('、'), sure: x.sure, n: x.n, here: x.here } : null;
   });
 }
 /* 按類別鍵「2」：還沒傳就寫入朱二，已經傳過就顯示那一筆 */
@@ -3190,7 +3222,8 @@ function fitZhu2Table(){
 }
 window.addEventListener('resize', fitZhu2Table);
 function renderZhu2Into(body, rerender){
-  recalcZhu2Balances(DATA);
+  var order = zhu2Order();
+  recalcZhu2Balances(DATA, order);
   var q = (ui.ledgerQuery || '').trim().toLowerCase();
   var allIn = 0, allOut = 0;
   DATA.zhu2.forEach(function(r){ allIn += num(r.income); allOut += num(r.expense); });
@@ -3203,10 +3236,7 @@ function renderZhu2Into(body, rerender){
   });
   var diff = allOut - hk2Twd;
 
-  var srcSeqs = zhu2SrcSeqs();
-  var rows = DATA.zhu2.map(function(r, idx){
-    return { row: r, src: srcSeqs[idx], idx: idx, seq: hasVal(r.seq) ? num(r.seq) : (idx + 1) };
-  }).filter(function(obj){
+  var rows = order.filter(function(obj){
     return !q ||
       (obj.row.item || '').toLowerCase().indexOf(q) > -1 ||
       (obj.row.shipDate || '').toLowerCase().indexOf(q) > -1 ||
@@ -3214,20 +3244,19 @@ function renderZhu2Into(body, rerender){
       (obj.row.note || '').toLowerCase().indexOf(q) > -1 ||
       (obj.src ? obj.src.text.indexOf(q) > -1 : false);
   });
-  rows.sort(function(a, b){ return b.seq - a.seq; });
+  rows.reverse(); // 最新在最上
   var totIn = 0, totOut = 0;
   rows.forEach(function(obj){ totIn += num(obj.row.income); totOut += num(obj.row.expense); });
 
   var selRows = [];
   var selIn = 0, selOut = 0;
-  DATA.zhu2.forEach(function(r, idx){
-    if (ui.z2Selected[idx]){
-      selRows.push({ row: r, idx: idx, seq: hasVal(r.seq) ? num(r.seq) : (idx + 1) });
-      selIn += num(r.income);
-      selOut += num(r.expense);
+  order.forEach(function(obj){
+    if (ui.z2Selected[obj.idx]){
+      selRows.push(obj);
+      selIn += num(obj.row.income);
+      selOut += num(obj.row.expense);
     }
   });
-  selRows.sort(function(a, b){ return a.seq - b.seq; });
   var selNet = selOut - selIn;
   var dups = matchZhu2().dups;
   // 重複的那筆要刪除，不必再改金額
