@@ -569,7 +569,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.67';
+var APP_VERSION = 'v4.68';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1595,14 +1595,23 @@ function importJson(file){
       // 雲端硬碟可能給到舊的快取：和現在的資料比一下最後修改時間，不是比較新的就先問
       var ft = num(parsed.syncTs), nt = num(DATA.syncTs);
       if (DATA.hasData && ft > 0 && nt > 0 && ft <= nt){
-        var same = ft === nt && JSON.stringify(parsed.haikuai) === JSON.stringify(DATA.haikuai);
-        if (!confirm((same ? '這份檔案和現在的資料一樣，沒有更新的內容。' : ft === nt ? '這份檔案和現在的資料時間相同，但內容不同。' : '注意：這份檔案比現在的資料舊。') +
-          '\n\n檔案：' + (parsed.updatedAt || '—') + '，' + parsed.haikuai.length + ' 筆' +
-          '\n現在：' + (DATA.updatedAt || '—') + '，' + DATA.haikuai.length + ' 筆' +
-          (same || ft < nt ? '\n\n如果剛從另一台上傳，可能是雲端硬碟還沒更新' + (onMobileData() ? '（你現在沒有連 Wi-Fi）' : '') + '。請連上 Wi-Fi，在雲端硬碟下拉更新，選檔名時間最新的那份。' : '') +
-          '\n\n還是要用這份檔案蓋掉現在的資料嗎？')){ toast('沒有匯入，資料沒有變'); return; }
+        var pick = function(d){
+          return JSON.stringify([d.haikuai, d.addresses || [], (d.zhu2 || []).map(function(z){ return [z.item, z.qty, z.income, z.expense]; })]);
+        };
+        if (ft === nt && pick(parsed) === pick(DATA)){
+          alert('資料一樣，不用匯入\n\n這台已經是這份資料了。\n\n檔案：' + file.name + '\n資料最後修改：' + (parsed.updatedAt || '—') +
+            '\n\n匯出時間比較晚沒關係，那之後沒有再改過資料，內容就相同。');
+          toast('這台已經是這份資料，不用匯入');
+          return;
+        }
+        if (!confirm((ft === nt ? '這份檔案和這台的修改時間相同，但內容不同。' : '注意：這份檔案的資料比這台舊。') +
+          '\n\n檔案：' + file.name +
+          '\n檔案的資料最後修改：' + (parsed.updatedAt || '—') + '，' + parsed.haikuai.length + ' 筆' +
+          '\n這台的資料最後修改：' + (DATA.updatedAt || '—') + '，' + DATA.haikuai.length + ' 筆' +
+          (ft < nt ? '\n\n如果另一台有更新的檔案，請選檔名時間最新的那份。' + (onMobileData() ? '你現在沒有連 Wi-Fi，看不到新檔的話請連上 Wi-Fi 再下拉更新雲端硬碟。' : '看不到新檔，請在雲端硬碟下拉更新。') : '') +
+          '\n\n還是要用這份檔案蓋掉這台的資料嗎？')){ toast('沒有匯入，資料沒有變'); return; }
       } else if (hasUnsavedEdits() && !confirm('這台有改過、還沒匯出的資料，匯入後會被蓋掉。\n\n這台最後修改：' + (DATA.updatedAt || '—') + '，' + DATA.haikuai.length + ' 筆' +
-          '\n要匯入的檔案：' + (parsed.updatedAt || '—') + '，' + parsed.haikuai.length + ' 筆\n\n要保留這台的修改，請按取消，先匯出 JSON。\n\n確定要匯入嗎？')){
+          '\n檔案：' + file.name + '\n檔案的資料最後修改：' + (parsed.updatedAt || '—') + '，' + parsed.haikuai.length + ' 筆\n\n要保留這台的修改，請按取消，先匯出 JSON。\n\n確定要匯入嗎？')){
         toast('沒有匯入，資料沒有變'); return;
       }
       DATA = Object.assign(emptyData(), parsed);
