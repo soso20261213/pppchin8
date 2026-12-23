@@ -580,7 +580,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.73';
+var APP_VERSION = 'v4.74';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2036,12 +2036,24 @@ function extractNoteSurcharge(note){
   return round2(total);
 }
 
+/* 包裹件數：一個運單號 1 件，寫了「(13件)」就照寫的算；同一個運單號只算一次 */
+function parcelCount(list){
+  var seen = {}, n = 0;
+  list.forEach(function(t){
+    var k = String(t || '').replace(/\s+/g, '').toUpperCase();
+    if (k && seen[k]) return;
+    seen[k] = true;
+    var m = k.match(/[(（-](\d{1,3})件[)）]?$/);
+    n += m && +m[1] > 0 ? +m[1] : 1;
+  });
+  return n;
+}
 function buildForwarderMessage(items, transport, shipDate, addrText, freightInfo){
   var lines = [];
   lines.push('【' + transport + '】集運發貨通知（共 ' + items.reduce(function(a, r){ return a + (hasBoxes(r) ? pickedBoxes(r).length : 1); }, 0) + ' 筆）');
   if (shipDate) lines.push('發貨日：' + shipDate);
   lines.push('');
-  var totQty = 0, totRmb = 0, totW = 0;
+  var totQty = 0, totRmb = 0, totW = 0, tracks = [];
   items.forEach(function(r, idx){
     var parts = [];
     var qty = num(r.qty);
@@ -2054,6 +2066,7 @@ function buildForwarderMessage(items, transport, shipDate, addrText, freightInfo
     var picks = hasBoxes(r) ? pickedBoxes(r) : null;
     (picks ? boxShares(r.boxes, qty, rmb).filter(function(b, i){ return picks.indexOf(i) > -1; }) : [{ t: r.tracking, w: wt, q: qty, rmb: rmb }]).forEach(function(b){
       parts = [];
+      tracks.push(b.t);
       totQty += b.q;
       totRmb += b.rmb;
       totW += b.w;
@@ -2062,13 +2075,13 @@ function buildForwarderMessage(items, transport, shipDate, addrText, freightInfo
       var priceTxt = fmtDec(b.rmb, 2) + '元';
       if (b.rmb > 0 && b.q > 1) priceTxt += '（單價 ' + fmtDec(rmb / qty, 2) + '）';
       parts.push(priceTxt);
-      parts.push(fmtDec(b.q, 0) + '件');
+      parts.push(fmtDec(b.q, 0) + '個');
       if (b.w > 0) parts.push(fmtDec(b.w, 2) + 'kg');
       lines.push(parts.join('  '));
     });
   });
   lines.push('');
-  var sumParts = ['共 ' + fmtDec(totQty, 0) + '件', '總金額：' + fmtDec(totRmb, 2) + '元'];
+  var sumParts = ['共 ' + parcelCount(tracks) + '件', '商品 ' + fmtDec(totQty, 0) + '個', '總金額：' + fmtDec(totRmb, 2) + '元'];
   if (totW > 0) sumParts.push('總重：' + fmtDec(totW, 2) + 'kg');
   lines.push('合計：' + sumParts.join('  '));
   if (freightInfo && freightInfo.unitRate > 0){
@@ -3477,7 +3490,7 @@ function parseShipLog(text){
       if (found || !/^[A-Z]{0,4}\d{8,}/.test(up) || /^(?:[A-Z][1289]\d{8}|09\d{8})(?!\d)/.test(up)) return;
       var flat = up.replace(/\s+/g, '');
       var same = DATA.haikuai.filter(function(h){
-        return num(h.rmb) > 0 && num(h.weight) > 0 && flat.indexOf(num(h.rmb) + '元' + num(h.qty) + '件' + num(h.weight) + 'KG') > -1;
+        return num(h.rmb) > 0 && num(h.weight) > 0 && ['件', '個'].some(function(u){ return flat.indexOf(num(h.rmb) + '元' + num(h.qty) + u + num(h.weight) + 'KG') > -1; });
       });
       if (same.length === 1 && !seen[same[0].id]){ seen[same[0].id] = true; hits.push({ h: same[0], date: g.date, kg: 0, alike: ln }); }
       else miss.push({ text: ln, date: g.date });
