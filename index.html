@@ -571,7 +571,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.64';
+var APP_VERSION = 'v4.65';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1555,10 +1555,12 @@ function exportJson(){
   var blob = new Blob([JSON.stringify(DATA, null, 2)], { type: 'application/json;charset=utf-8' });
   var a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'SO里_備份_' + todayISO().replace(/-/g,'') + '.json';
+  // 檔名帶時分秒：每次都是新檔，雲端硬碟不會拿同名的舊快取給手機
+  var d = new Date();
+  a.download = 'SO里_備份_' + todayISO().replace(/-/g,'') + '_' + [d.getHours(), d.getMinutes(), d.getSeconds()].map(function(n){ return String(n).padStart(2, '0'); }).join('') + '.json';
   a.click();
   setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
-  toast('已匯出 JSON 備份');
+  toast('已匯出：' + a.download);
 }
 
 function importJson(file){
@@ -1567,13 +1569,25 @@ function importJson(file){
   reader.onload = function(e){
     try {
       var parsed = JSON.parse(e.target.result);
+      if (!parsed || !Array.isArray(parsed.haikuai)){ toast('這不是 SO里 的 JSON 備份'); return; }
+      // 雲端硬碟可能給到舊的快取：和現在的資料比一下最後修改時間，不是比較新的就先問
+      var ft = num(parsed.syncTs), nt = num(DATA.syncTs);
+      if (DATA.hasData && ft > 0 && nt > 0 && ft <= nt){
+        var same = ft === nt && JSON.stringify(parsed.haikuai) === JSON.stringify(DATA.haikuai);
+        if (!confirm((same ? '這份檔案和現在的資料一樣，沒有更新的內容。' : ft === nt ? '這份檔案和現在的資料時間相同，但內容不同。' : '注意：這份檔案比現在的資料舊。') +
+          '\n\n檔案：' + (parsed.updatedAt || '—') + '，' + parsed.haikuai.length + ' 筆' +
+          '\n現在：' + (DATA.updatedAt || '—') + '，' + DATA.haikuai.length + ' 筆' +
+          (same || ft < nt ? '\n\n如果剛從另一台上傳，可能是雲端硬碟還沒更新。請看檔名的時間，重新下載最新那份。' : '') +
+          '\n\n還是要用這份檔案蓋掉現在的資料嗎？')){ toast('沒有匯入，資料沒有變'); return; }
+      }
       DATA = Object.assign(emptyData(), parsed);
       fixPrepaidHaikuai(DATA);
       DATA.hasData = true;
-      DATA.updatedAt = nowStamp();
-      saveData();
+      if (!DATA.updatedAt) DATA.updatedAt = nowStamp();
+      // 保留檔案原本的修改時間，兩台才比得出誰新
+      saveData({ keepSyncMeta: true });
       renderAll();
-      toast('已匯入 JSON 備份');
+      toast('已匯入 ' + DATA.updatedAt + ' 的資料，' + DATA.haikuai.length + ' 筆');
     } catch(err){
       toast('JSON 格式錯誤');
     }
