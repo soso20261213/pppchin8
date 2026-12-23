@@ -236,6 +236,8 @@ button.tag-cat2.sent:hover{background:#b80000}
 }
 .batch-bar{background:#fdecd9;border:1.5px solid #e6b486;border-radius:12px;padding:8px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .batch-bar strong{color:var(--accent-dark)}
+.bd-row{display:flex;align-items:flex-start;gap:8px;padding:5px 0;line-height:1.45;word-break:break-word}
+.bd-row .chk{flex-shrink:0;margin-top:2px}
 .addr-show{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);margin-bottom:8px}
 .addr-show label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--ink);min-height:28px}
 .addr-move{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
@@ -569,7 +571,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.62';
+var APP_VERSION = 'v4.63';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2776,6 +2778,7 @@ function renderHaikuai(){
         '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
           '<button type="button" class="btn btn-sm" id="btnOpenAlipay">支付寶代付訊息</button>' +
           '<button type="button" class="btn btn-sm" id="btnBatchWeight">批次補重量</button>' +
+          '<button type="button" class="btn btn-sm" id="btnBatchDate">補發貨日</button>' +
           '<button type="button" class="btn btn-sm" id="btnOpenFreight">運費表/餘資(' + fmtDec(num(DATA.shipCredit), 1) + ')</button>' +
           '<button type="button" class="btn btn-primary btn-sm" id="btnAddHk">+ 新增交易</button>' +
         '</div>' +
@@ -2858,6 +2861,7 @@ function renderHaikuai(){
   el.querySelectorAll('.pill-row').forEach(function(p, i){ p.scrollLeft = pillLeft[i] || 0; });
 
   $('btnAddHk').addEventListener('click', function(){ openHaikuaiModal(null); });
+  if ($('btnBatchDate')) $('btnBatchDate').addEventListener('click', openBatchDateModal);
   if ($('btnBatchWeight')) $('btnBatchWeight').addEventListener('click', openBatchWeightModal);
   if ($('btnOpenFreight')) $('btnOpenFreight').addEventListener('click', openFreightRateDialog);
   if ($('btnOpenAlipay')) $('btnOpenAlipay').addEventListener('click', openAlipayDialog);
@@ -3068,6 +3072,123 @@ function findHaikuaiByTracking(track){
   return null;
 }
 
+/* 集運記錄的日期：沒寫年份就用今年，算出來是未來就是去年的 */
+function shipLogDate(y, m, d){
+  var now = new Date(), t = parseMD((y || now.getFullYear()) + '/' + m + '/' + d, '');
+  return !y && t && ymdTime(t) > now.getTime() + 3 * 86400000 ? parseMD((now.getFullYear() - 1) + '/' + m + '/' + d, '') : t;
+}
+/* 讀日曆上的集運記錄：每遇到一行日期就是新的一批，批內用交易明細的運單號去找。
+   運單號後面常直接黏著品名，所以是拿已知的運單號去比，不從文字裡猜 */
+function parseShipLog(text){
+  var groups = [], cur = { date: '', lines: [] };
+  String(text || '').replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 65248); }).split(/\r?\n/).forEach(function(ln){
+    ln = ln.trim();
+    if (!ln) return;
+    var m = ln.match(/^(?:發貨日\s*[:：]?\s*)?(?:(\d{4})\s*[年\/.\-]\s*)?(\d{1,2})\s*[月\/.\-]\s*(\d{1,2})(?!\d)\s*日?\s*(?:[（(]?\s*(?:星期|週|周|禮拜).*)?$/);
+    var d = m && shipLogDate(m[1], m[2], m[3]);
+    if (d){ cur = { date: d, lines: [] }; groups.push(cur); return; }
+    if (!groups.length && cur.lines.length === 0) groups.push(cur);
+    cur.lines.push(ln);
+  });
+  var keys = [];
+  DATA.haikuai.forEach(function(h){
+    (String(h.tracking || '').toUpperCase().match(/[A-Z0-9]{8,}/g) || []).forEach(function(k){ if (/\d{6}/.test(k)) keys.push({ k: k, h: h }); });
+  });
+  keys.sort(function(a, b){ return b.k.length - a.k.length; });
+  var hits = [], miss = [], seen = {};
+  function kg(t){ var m = t.match(/(\d+(?:\.\d+)?)\s*(?:kg|公斤)/i); return m ? num(m[1]) : 0; }
+  groups.forEach(function(g){
+    // 折成兩行的先接回來：不是運單號開頭的，就是上一行的後半
+    var rows = [];
+    g.lines.forEach(function(ln){
+      if (/^[A-Za-z]{0,4}\d{8,}/.test(ln) || !rows.length) rows.push(ln); else rows[rows.length - 1] += ' ' + ln;
+    });
+    rows.forEach(function(ln){
+      var up = ln.toUpperCase(), found = '';
+      keys.forEach(function(x){
+        if (found && x.k !== found) return;
+        var at = up.indexOf(x.k);
+        if (at < 0 || (at > 0 && /[A-Z0-9]/.test(up[at - 1]))) return;
+        found = x.k;
+        if (seen[x.h.id]) return;
+        seen[x.h.id] = true;
+        hits.push({ h: x.h, date: g.date, kg: kg(ln) });
+      });
+      // 地址後面的身分證、手機號不是運單號
+      if (found || !/^[A-Z]{0,4}\d{8,}/.test(up) || /^(?:[A-Z][1289]\d{8}|09\d{8})(?!\d)/.test(up)) return;
+      var flat = up.replace(/\s+/g, '');
+      var same = DATA.haikuai.filter(function(h){
+        return num(h.rmb) > 0 && num(h.weight) > 0 && flat.indexOf(num(h.rmb) + '元' + num(h.qty) + '件' + num(h.weight) + 'KG') > -1;
+      });
+      if (same.length === 1 && !seen[same[0].id]){ seen[same[0].id] = true; hits.push({ h: same[0], date: g.date, kg: 0, alike: ln }); }
+      else miss.push({ text: ln, date: g.date });
+    });
+  });
+  return { hits: hits, miss: miss };
+}
+function openBatchDateModal(){
+  var res = { hits: [], miss: [] };
+  openModal('貼上集運記錄補發貨日',
+    '<div class="field" style="margin-bottom:8px"><label>把日曆的日期和清單整段貼上，可以一次貼好幾批</label>' +
+      '<textarea id="bdRaw" class="msg-box" style="min-height:150px" placeholder="2026年1月1日 (星期四)&#10;773398525081949車用寵物墊83.9元1件3.48kg&#10;…"></textarea></div>' +
+    '<div class="field" id="bdDateBox" style="margin-bottom:8px;display:none"><label>這段文字沒有日期，請填發貨日</label><input id="bdDate" placeholder="月/日，例如 1/5"></div>' +
+    '<div id="bdOut" style="font-size:13.5px">只會填發貨日，不會改金額和重量。</div>', function(){
+    var dates = matchZhu2().sent, n = 0, z2 = 0, bad = false;
+    var picked = res.hits.filter(function(x, i){
+      var cb = document.querySelector('[data-bd="' + i + '"]');
+      if (!cb || !cb.checked) return false;
+      x.to = x.date || manual();
+      if (!x.to) bad = true;
+      return true;
+    });
+    if (bad){ toast('請先填發貨日，例如 1/5'); $('bdDate').focus(); return; }
+    picked.forEach(function(x){
+      fillHaikuai(x.h, 'shipDate', x.to);
+      n++;
+    });
+    // 交易明細早就有同一天日期的，朱二可能還空著，也一起補
+    picked.concat(res.hits.filter(function(x){
+      x.to = x.date || manual();
+      return picked.indexOf(x) < 0 && x.to && normYmd(x.h.shipDate) === normYmd(x.to);
+    })).forEach(function(x){
+      // 朱二同一筆也補上；品名對不起來的不碰
+      var z = dates[x.h.id], a = z && plain(z.item), b = plain(x.h.item);
+      if (z && !String(z.shipDate || '').trim() && a && b && (a.indexOf(b) > -1 || b.indexOf(a) > -1)){ z.shipDate = x.to; z2++; }
+    });
+    if (!n && !z2){ toast('沒有要填的發貨日'); return; }
+    DATA.updatedAt = nowStamp();
+    saveData();
+    closeModal();
+    renderAll();
+    toast('已填 ' + n + ' 筆發貨日' + (z2 ? '，朱二也補上 ' + z2 + ' 筆' : ''));
+  });
+  $('modalSave').textContent = '填上發貨日';
+  function plain(t){ return cleanProductName(t).replace(/[（(][^（()）]*[)）]/g, '').replace(/\s+/g, ''); }
+  function manual(){
+    var m = $('bdDate').value.trim().match(/^(?:(\d{4})\s*[年\/.\-]\s*)?(\d{1,2})\s*[月\/.\-]\s*(\d{1,2})\s*日?$/);
+    return m && shipLogDate(m[1], m[2], m[3]) || '';
+  }
+  function draw(){
+    res = parseShipLog($('bdRaw').value);
+    $('bdDateBox').style.display = res.hits.some(function(x){ return !x.date; }) ? '' : 'none';
+    var g = { fill: [], ask: [], done: [] };
+    res.hits.forEach(function(x, i){
+      var old = normYmd(x.h.shipDate), to = x.date || manual();
+      var tip = x.kg && Math.abs(x.kg - num(x.h.weight)) > 0.01 ? '<span style="color:#8a4f06">　重量不同：記錄 ' + x.kg + '，明細 ' + num(x.h.weight) + '</span>' : '';
+      var name = '<strong>' + esc(hkSeqNo(x.h)) + '</strong> ' + esc(String(x.h.item || '').split('\n')[0].slice(0, 28));
+      if (old && old === normYmd(to)){ g.done.push(name + tip); return; }
+      g[old || x.alike ? 'ask' : 'fill'].push('<label class="bd-row"><input type="checkbox" class="chk" data-bd="' + i + '"' + (old || x.alike ? '' : ' checked') + '><span>' + name + ' → <strong>' + esc(to || '？') + '</strong>' +
+        (old ? '（原本是 ' + esc(formatExcelDate(x.h.shipDate)) + '）' : '') + (x.alike ? '（運單號不同，但金額、數量、重量都一樣）' : '') + tip + '</span></label>');
+    });
+    function box(t, list, col){ return list.length ? '<div style="margin:10px 0 4px;font-weight:800;color:' + col + '">' + t + '（' + list.length + ' 筆）</div>' + list.join('') : ''; }
+    $('bdOut').innerHTML = (box('會填上', g.fill, '#146c43') + box('請你確認，要改才打勾', g.ask, '#8a4f06') +
+      box('找不到這個運單號', res.miss.map(function(x){ return '<div class="bd-row">' + esc((fmtMD(x.date) + ' ' + x.text).slice(0, 80)) + '</div>'; }), '#a82216') +
+      box('日期已經有了，不用填', g.done.map(function(x){ return '<div class="bd-row">' + x + '</div>'; }), 'var(--muted)')) ||
+      ($('bdRaw').value.trim() ? '沒有找到運單號，請確認貼上的內容。' : '只會填發貨日，不會改金額和重量。');
+  }
+  $('bdRaw').addEventListener('input', draw);
+  $('bdDate').addEventListener('input', draw);
+}
 function openBatchWeightModal(){
   var body =
     '<div class="field" style="margin-bottom:8px">' +
