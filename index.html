@@ -569,7 +569,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.68';
+var APP_VERSION = 'v4.69';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1604,14 +1604,18 @@ function importJson(file){
           toast('這台已經是這份資料，不用匯入');
           return;
         }
-        if (!confirm((ft === nt ? '這份檔案和這台的修改時間相同，但內容不同。' : '注意：這份檔案的資料比這台舊。') +
+        if (!hasUnsavedEdits() && !confirm((ft === nt ? '這份檔案和這台的修改時間相同，但內容不同。' : '注意：這份檔案的資料比這台舊。') +
           '\n\n檔案：' + file.name +
           '\n檔案的資料最後修改：' + (parsed.updatedAt || '—') + '，' + parsed.haikuai.length + ' 筆' +
           '\n這台的資料最後修改：' + (DATA.updatedAt || '—') + '，' + DATA.haikuai.length + ' 筆' +
           (ft < nt ? '\n\n如果另一台有更新的檔案，請選檔名時間最新的那份。' + (onMobileData() ? '你現在沒有連 Wi-Fi，看不到新檔的話請連上 Wi-Fi 再下拉更新雲端硬碟。' : '看不到新檔，請在雲端硬碟下拉更新。') : '') +
           '\n\n還是要用這份檔案蓋掉這台的資料嗎？')){ toast('沒有匯入，資料沒有變'); return; }
-      } else if (hasUnsavedEdits() && !confirm('這台有改過、還沒匯出的資料，匯入後會被蓋掉。\n\n這台最後修改：' + (DATA.updatedAt || '—') + '，' + DATA.haikuai.length + ' 筆' +
-          '\n檔案：' + file.name + '\n檔案的資料最後修改：' + (parsed.updatedAt || '—') + '，' + parsed.haikuai.length + ' 筆\n\n要保留這台的修改，請按取消，先匯出 JSON。\n\n確定要匯入嗎？')){
+      }
+      if (hasUnsavedEdits() && !confirm('你在這台改過資料，還沒匯出，匯入' + (ft > 0 && ft < nt ? '舊檔' : '') + '會把修改蓋掉。' +
+          '\n\n這台最後修改：' + (DATA.updatedAt || '—') + '，' + DATA.haikuai.length + ' 筆' +
+          '\n檔案的資料最後修改：' + (parsed.updatedAt || '—') + '，' + parsed.haikuai.length + ' 筆' +
+          '\n檔案：' + file.name +
+          '\n\n要保留修改，請按取消，先匯出 JSON。\n\n確定要覆蓋嗎？')){
         toast('沒有匯入，資料沒有變'); return;
       }
       DATA = Object.assign(emptyData(), parsed);
