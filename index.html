@@ -579,7 +579,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.70';
+var APP_VERSION = 'v4.71';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -974,7 +974,7 @@ function boxShares(boxes, qty, rmb){
   var list = boxes.map(function(b, i){
     var m = !(sum > 0) ? 0 : i === lastI ? round2(num(rmb) - used) : round2(num(rmb) * qs[i] / sum);
     used = round2(used + m);
-    return { t: b.t || '', w: num(b.w), q: qs[i], rmb: m, s: b.s, d: b.d };
+    return { t: b.t || '', w: num(b.w), q: qs[i], rmb: m, s: b.s, d: b.d, n: b.n };
   });
   list.ok = !(num(qty) > 0) || Math.abs(sum - num(qty)) < 0.001;
   list.sum = sum;
@@ -1017,6 +1017,35 @@ function packWeight(h){
   return hasBoxes(h) ? round2(pickedBoxes(h).reduce(function(a, i){ return a + num(h.boxes[i].w); }, 0)) : num(h.weight);
 }
 function boxKey(t){ return String(t || '').replace(/\s+/g, '').toUpperCase(); }
+/* 分箱裡的運單號，還有單獨記成一筆的舊交易 */
+function boxLeftovers(h, boxes){
+  var keys = {};
+  boxes.forEach(function(b){ var k = boxKey(b.t); if (k.length >= 6) keys[k] = true; });
+  return DATA.haikuai.filter(function(x){ return x !== h && !hasBoxes(x) && keys[boxKey(x.tracking)]; });
+}
+/* 運單號前面相同、只差尾碼 -1、-2 的同商品，多半是同一張訂單 */
+function orderBase(t){
+  var m = boxKey(t).match(/^(.{6,}?)-\d{1,3}$/);
+  return m ? m[1] : '';
+}
+function orderSiblings(h){
+  var b = orderBase(hasBoxes(h) ? h.boxes[0].t : h.tracking), k = zhu2ProductKey(h.item);
+  if (!b) return [];
+  return DATA.haikuai.filter(function(x){
+    return x !== h && !hasBoxes(x) && orderBase(x.tracking) === b && zhu2ProductKey(x.item) === k && String(x.cat || '') === String(h.cat || '');
+  });
+}
+/* 一串序號寫短一點：1504–1512、1520 */
+function seqRange(ns){
+  var a = ns.slice().sort(function(x, y){ return x - y; }), out = [];
+  for (var i = 0; i < a.length; i++){
+    var j = i;
+    while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++;
+    out.push(j - i > 1 ? a[i] + '–' + a[j] : a.slice(i, j + 1).join('、'));
+    i = j;
+  }
+  return out.join('、');
+}
 /* 照運單號補重量：list = [{ t, w }]。同一筆交易來了兩個以上不同運單號，就自動分箱 */
 function setTrackWeights(h, list){
   if (hasBoxes(h)){
@@ -2509,6 +2538,7 @@ function parseHkSeqs(text, self){
     if (!/^\d+$/.test(p)){ err = '清單序號請填數字，例如 20261535'; return; }
     var n = p.length >= 7 && /^20\d\d/.test(p) ? Number(p.slice(4)) : Number(p);
     var h = DATA.haikuai.filter(function(x, i){ return (hasVal(x.seq) ? num(x.seq) : i + 1) === n; })[0];
+    if (!h) h = DATA.haikuai.filter(function(x){ return hasBoxes(x) && x.boxes.some(function(b){ return num(b.n) === n; }); })[0];
     if (!h){ err = '交易明細沒有序號 ' + p; return; }
     if (match.sure[h.id] && match.sent[h.id] !== self){ err = '序號 ' + p + ' 已經對應到朱二的「' + match.sent[h.id].item + '」，一個序號只能用一次'; return; }
     if (ids.indexOf(h.id) < 0) ids.push(h.id);
@@ -2927,7 +2957,8 @@ function renderHaikuai(){
            (r.shipDate || '').toLowerCase().indexOf(q) > -1 ||
            (r.note || '').toLowerCase().indexOf(q) > -1 ||
            String(obj.seq).indexOf(q) > -1 ||
-           fmtSeq(obj.seq, r.shipDate).indexOf(q) > -1;
+           fmtSeq(obj.seq, r.shipDate).indexOf(q) > -1 ||
+           (hasBoxes(r) && r.boxes.some(function(b){ return hasVal(b.n) && (String(b.n).indexOf(q) > -1 || fmtSeq(b.n, r.shipDate).indexOf(q) > -1); }));
   });
   // Sort newest (bottom of Excel / highest seq) at top
   filtered.sort(function(a, b){ return b.seq - a.seq; });
@@ -2974,12 +3005,18 @@ function renderHaikuai(){
   }
   function noTrack(r){ return !String(r.tracking || '').replace(/[-–—\s]/g, ''); }
 
+  // 這筆包含哪些原序號；舊的還單獨留著就提醒，免得重複計算
+  function boxInfo(r){
+    var ns = r.boxes.filter(function(b){ return hasVal(b.n); }).map(function(b){ return num(b.n); }), left = boxLeftovers(r, r.boxes);
+    return (ns.length > 1 ? '<div style="font-size:13px;color:var(--muted);margin-top:3px">含序號 ' + esc(seqRange(ns)) + '</div>' : '') +
+      (left.length ? '<div style="margin-top:4px"><button type="button" class="btn btn-sm btn-warn" data-hk-left="' + esc(r.id) + '">舊的 ' + left.length + ' 筆還在，重複計算了，按這裡併掉</button></div>' : '');
+  }
   // 分箱：排在那筆交易下面，欄位對齊
   function boxRows(r){
     var on = ui.hkSelected[r.id] ? pickedBoxes(r) : [];
     return boxShares(r.boxes, r.qty, r.rmb).map(function(b, i){
       var x = boxState(r, r.boxes[i]), at = esc(r.id) + '|' + i, picked = on.indexOf(i) > -1;
-      return '<tr class="box-row ' + (picked ? 'row-selected' : x.s === 'received' ? 'row-shipped' : x.s === 'transit' ? 'row-transit' : '') + '"><td class="ctr">└ ' + (i + 1) + '</td>' +
+      return '<tr class="box-row ' + (picked ? 'row-selected' : x.s === 'received' ? 'row-shipped' : x.s === 'transit' ? 'row-transit' : '') + '"><td class="ctr mono" style="white-space:nowrap">' + (hasVal(b.n) ? esc(fmtSeq(b.n, x.d || r.shipDate)) : '└ ' + (i + 1)) + '</td>' +
         '<td class="ctr no-print"><input type="checkbox" class="chk" data-box-sel="' + at + '"' + (picked ? ' checked' : '') + ' aria-label="勾選打包第 ' + (i + 1) + ' 箱"></td>' +
         '<td class="ctr no-print"><select class="st-sel st-' + x.s + '" data-box-status="' + at + '" aria-label="第 ' + (i + 1) + ' 箱狀態">' +
           [['pending','未發'],['transit','已發未到'],['received','已到台']].map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === x.s ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td>' +
@@ -3060,7 +3097,7 @@ function renderHaikuai(){
             (extractLink(r.link) ? '<a class="link-chip" href="' + esc(extractLink(r.link)) + '" target="_blank" rel="noopener noreferrer" title="開啟商品頁" aria-label="開啟商品頁">連結</a>' : '') +
             (isPrepaidItem(r) ? '<br><span class="prepaid-chip" title="朱二已付貨款，此處僅計運費">已付貨款・僅運費</span>' : '') +
             (r.note ? (isPrepaidItem(r) ? '' : '<br>') + '<button type="button" class="note-chip" data-hk-note="' + esc(r.id) + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') +
-            (bxd ? '<br><button type="button" class="box-chip" data-hk-box="' + esc(r.id) + '" aria-expanded="' + bxOpen + '">分 ' + r.boxes.length + ' 箱 ' + (bxOpen ? '▴' : '▾') + '</button>' : '') +
+            (bxd ? '<br><button type="button" class="box-chip" data-hk-box="' + esc(r.id) + '" aria-expanded="' + bxOpen + '">分 ' + r.boxes.length + ' 箱 ' + (bxOpen ? '▴' : '▾') + '</button>' + boxInfo(r) : '') +
           '</td>' +
           '<td class="ctr">' + (String(r.cat || '').trim() === '2' ? '<button type="button" class="tag tag-cat2' + (z2Sent[r.id] ? ' sent' : num(r.weight) > 0 ? '' : ' noweight') + '" data-hk-z2="' + esc(r.id) + '" title="' + (z2Sent[r.id] ? (z2Match.sure[r.id] || z2Match.auto[r.id] || isAutoSeq(r) ? '已在朱二，點開查看' : '朱二有相同的紀錄，點開核對') : num(r.weight) > 0 ? '點一下傳到朱二' : '先填重量才能傳到朱二') + '" aria-label="' + (z2Sent[r.id] ? '分類 2，已在朱二' : num(r.weight) > 0 ? '分類 2，傳到朱二' : '分類 2，還沒填重量，不能傳到朱二') + '">2' + (z2Sent[r.id] && !z2Match.sure[r.id] && !z2Match.auto[r.id] && st !== 'received' && !isAutoSeq(r) ? '?' : '') + '</button>'
             : fillCell(r, 'cat', !String(r.cat || '').trim() && st !== 'received', String(r.cat || '').trim() ? '<span class="tag">' + esc(r.cat) + '</span>' : '')) + '</td>' +
@@ -3219,6 +3256,12 @@ function renderHaikuai(){
     b.addEventListener('click', function(){
       var r = DATA.haikuai.find(function(x){ return x.id === b.getAttribute('data-hk-edit'); });
       if (r) openHaikuaiModal(r);
+    });
+  });
+  el.querySelectorAll('[data-hk-left]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var r = DATA.haikuai.filter(function(x){ return x.id === b.getAttribute('data-hk-left'); })[0];
+      if (r) openHaikuaiModal(r, boxLeftovers(r, r.boxes));
     });
   });
   function boxAt(v){
@@ -3508,9 +3551,9 @@ function openBatchWeightModal(){
   $('bwRaw').addEventListener('input', refreshBw);
 }
 
-function openHaikuaiModal(rec){
+function openHaikuaiModal(rec, joinNow){
   var isEdit = !!rec;
-  var bx = rec && hasBoxes(rec) ? rec.boxes.map(function(b){ return Object.assign({}, b); }) : [], bxMerged = [], bxOwnReal = rec ? realWeight(rec) : 0;
+  var bx = rec && hasBoxes(rec) ? rec.boxes.map(function(b){ return Object.assign({}, b); }) : [], bxMerged = [], bxAsked = false, bxOwnGap = rec ? realWeight(rec) - num(rec.weight) : 0;
   var rateWas = rec ? num(rec.rate) : null, shipWas = rec ? num(rec.shipRate) : null;
   var prev = getLastRates();
   var r = rec || { rate: prev.rate, shipRate: prev.shipRate, cat: '', tracking: '', item: '', rmb: '', qty: 1, weight: '', shipDate: '' };
@@ -3549,12 +3592,16 @@ function openHaikuaiModal(rec){
     var linkRaw = ($('mHkLink').value || '').trim();
     var link = extractLink(linkRaw);
     if (linkRaw && !link){ toast('商品連結裡找不到網址，請重貼或清空'); $('mHkLink').focus(); return; }
+    // 箱子的運單號還有單獨的舊交易：先問要不要併掉
+    if (bx.length > 1){
+      var left = boxLeftovers(rec, bx).filter(function(x){ return bxMerged.indexOf(x) < 0; });
+      if (left.length && !bxAsked){ bxAsked = true; absorb(left); return; }
+    }
     var bxNow = bx.filter(function(b){ return b.t || num(b.w) > 0 || hasVal(b.q); });
     if (bxNow.length > 1){
       var sh = boxShares(bxNow, num($('mHkQty').value), num($('mHkRmb').value));
       if (!sh.ok){ toast('各箱數量合計 ' + fmtDec(sh.sum, 0) + '，和訂單數量 ' + fmtDec(num($('mHkQty').value), 0) + ' 不同，請修改或清空讓它自動分'); return; }
     }
-    if (bxMerged.length && !confirm('會把序號 ' + bxMerged.map(hkSeqLabel).join('、') + ' 併進這一筆，存檔後那 ' + bxMerged.length + ' 筆不再單獨列出，序號會空著。\n\n合併後：數量 ' + fmtDec(num($('mHkQty').value), 0) + '，人民幣 ' + fmtDec(num($('mHkRmb').value), 2) + ' 元，重量 ' + fmtDec(num($('mHkWeight').value), 2) + ' kg\n\n確定嗎？')) return;
     var target = isEdit ? rec : { id: 'hk_new_' + Date.now() };
     target.rate = num($('mHkRate').value);
     target.shipRate = num($('mHkShip').value);
@@ -3563,6 +3610,7 @@ function openHaikuaiModal(rec){
     target.qty = num($('mHkQty').value);
     target.cat = ($('mHkCat').value || '').trim();
     target.tracking = ($('mHkTrack').value || '').trim();
+    bxNow.forEach(function(b){ delete b.src; });
     if (bxNow.length > 1){ target.boxes = bxNow; syncBoxes(target); }
     else {
       delete target.boxes;
@@ -3571,7 +3619,7 @@ function openHaikuaiModal(rec){
     if (bxMerged.length){
       var goneIds = bxMerged.map(function(x){ return x.id; });
       if (num(target.adjWeight) > 0 || bxMerged.some(function(x){ return num(x.adjWeight) > 0; })){
-        target.adjWeight = round2(bxMerged.reduce(function(a, x){ return a + realWeight(x); }, bxOwnReal));
+        target.adjWeight = round2(bxMerged.reduce(function(a, x){ return a + realWeight(x) - num(x.weight); }, num(target.weight) + bxOwnGap));
       }
       DATA.zhu2.forEach(function(z){
         if (!Array.isArray(z.srcIds) || !z.srcIds.some(function(id){ return goneIds.indexOf(id) > -1; })) return;
@@ -3604,6 +3652,7 @@ function openHaikuaiModal(rec){
       }
       var maxSeq = DATA.haikuai.reduce(function(mx, x, i){
         var s = hasVal(x.seq) ? num(x.seq) : (i + 1);
+        if (hasBoxes(x)) x.boxes.forEach(function(b){ s = Math.max(s, num(b.n)); });
         return s > mx ? s : mx;
       }, 0);
       target.seq = maxSeq + 1;
@@ -3623,7 +3672,7 @@ function openHaikuaiModal(rec){
   $('modalFootInfo').innerHTML = '<div class="calc-out" id="mHkPreview"></div>';
   // 分箱：bx 是正在編輯的各箱，存檔才寫回；bxMerged 是要併進來的另一筆交易
   function drawBoxes(){
-    var on = bx.length > 0;
+    var on = bx.length > 0, sibs = isEdit ? orderSiblings(rec).filter(function(x){ return bxMerged.indexOf(x) < 0; }) : [];
     $('bxField').innerHTML = '<label>分箱<span class="col">一張訂單分幾箱來才需要，訂單數量和金額不變</span></label>' +
       (on ? '<div class="bx-row bx-head" style="font-size:13px;color:var(--muted);margin-bottom:2px"><span>運單號</span><span>重量 kg</span><span>數量</span><span></span></div>' : '') +
       bx.map(function(b, i){
@@ -3634,6 +3683,7 @@ function openHaikuaiModal(rec){
           '<div class="bx-amt" data-bx-amt="' + i + '"></div></div>';
       }).join('') +
       '<div id="bxSum" style="font-size:14px;margin:2px 0 8px"></div>' +
+      (sibs.length ? '<div style="margin-bottom:8px"><button type="button" class="btn btn-sm btn-primary" id="bxSibs">同單號還有 ' + sibs.length + ' 筆（' + esc(seqRange(sibs.map(hkSeqNo))) + '），全部併進來</button></div>' : '') +
       '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
         '<button type="button" class="btn btn-sm" id="bxAdd">＋ ' + (on ? '再加一箱' : '分箱') + '</button>' +
         (on ? '<button type="button" class="btn btn-sm" id="bxPasteBtn">貼上集運清單</button>' : '') +
@@ -3654,13 +3704,23 @@ function openHaikuaiModal(rec){
     });
     $('bxField').querySelectorAll('[data-bx-del]').forEach(function(btn){
       btn.addEventListener('click', function(){
-        bx.splice(+btn.getAttribute('data-bx-del'), 1);
+        var gone = bx.splice(+btn.getAttribute('data-bx-del'), 1)[0], src = gone.src;
+        if (src){
+          // 剛要併進來的反悔：那一筆照舊留著，加過的數量、金額扣回去
+          bx = bx.filter(function(b){ return !b.src || b.src.x !== src.x; });
+          bxMerged = bxMerged.filter(function(x){ return x !== src.x; });
+          if (src.add){
+            $('mHkQty').value = round2(num($('mHkQty').value) - num(src.x.qty));
+            $('mHkRmb').value = round2(num($('mHkRmb').value) - num(src.x.rmb));
+          }
+        }
         modalDirty = true;
         // 剩一箱就變回一般交易
         if (bx.length === 1 && !bxMerged.length){ $('mHkTrack').value = bx[0].t; $('mHkWeight').value = num(bx[0].w) || ''; bx = []; }
         drawBoxes(); updatePrev();
       });
     });
+    if ($('bxSibs')) $('bxSibs').addEventListener('click', function(){ absorb(sibs); });
     $('bxAdd').addEventListener('click', function(){
       if (!bx.length) bx.push({ t: $('mHkTrack').value.trim(), w: num($('mHkWeight').value) });
       bx.push({ t: '', w: 0 });
@@ -3687,9 +3747,9 @@ function openHaikuaiModal(rec){
       });
     });
     if ($('bxMergeBtn')) $('bxMergeBtn').addEventListener('click', function(){
-      $('bxTool').innerHTML = '<div style="display:flex;gap:6px"><input id="bxSeq" inputmode="numeric" autocomplete="off" placeholder="另一筆的序號，例如 20261493" style="flex:1;min-width:0"><button type="button" class="btn btn-sm" id="bxSeqOk">併進來</button></div><div class="f-hint">同一張訂單之前記成兩筆才需要，數量、金額、重量會加在一起。</div>';
+      $('bxTool').innerHTML = '<div style="display:flex;gap:6px"><input id="bxSeq" inputmode="numeric" autocomplete="off" placeholder="序號，例如 1504-1512 或 1504、1505" style="flex:1;min-width:0"><button type="button" class="btn btn-sm" id="bxSeqOk">併進來</button></div><div class="f-hint">同一張訂單之前記成兩筆才需要，數量、金額、重量會加在一起。</div>';
       $('bxSeq').focus();
-      $('bxSeqOk').addEventListener('click', function(){ absorb($('bxSeq').value.trim()); });
+      $('bxSeqOk').addEventListener('click', function(){ absorbSeqs($('bxSeq').value.trim()); });
     });
     calcBoxes();
   }
@@ -3700,35 +3760,71 @@ function openHaikuaiModal(rec){
     $('mHkWeight').value = round2(bx.reduce(function(a, b){ return a + num(b.w); }, 0)) || '';
     sh.forEach(function(b, i){
       $('bxField').querySelector('[data-bx="q"][data-i="' + i + '"]').placeholder = fmtDec(b.q, 0);
-      $('bxField').querySelector('[data-bx-amt="' + i + '"]').textContent = '第 ' + (i + 1) + ' 箱：' + fmtDec(b.q, 0) + ' 件，' + fmtDec(b.rmb, 2) + ' 元';
+      $('bxField').querySelector('[data-bx-amt="' + i + '"]').textContent = '第 ' + (i + 1) + ' 箱' + (hasVal(b.n) ? '（序號 ' + fmtSeq(b.n, b.d || rec && rec.shipDate) + '）' : '') + '：' + fmtDec(b.q, 0) + ' 件，' + fmtDec(b.rmb, 2) + ' 元';
     });
     $('bxSum').innerHTML = '合計 ' + fmtDec(sh.sum, 0) + ' 件，' + fmtDec(num($('mHkRmb').value), 2) + ' 元，' + fmtDec(num($('mHkWeight').value), 2) + ' kg' +
       (sh.ok ? '' : '<br><span style="color:#a82216">和訂單數量 ' + fmtDec(num($('mHkQty').value), 0) + ' 不同</span>');
     updatePrev();
   }
-  function absorb(txt){
-    var n = /^20\d\d\d{3,}$/.test(txt) ? Number(txt.slice(4)) : Number(txt);
-    var x = txt && DATA.haikuai.filter(function(h){ return hkSeqNo(h) === n; })[0];
-    if (!x){ toast('交易明細沒有這個序號'); return; }
-    if (x === rec || bxMerged.indexOf(x) > -1){ toast('這一筆已經在裡面了'); return; }
-    if (String(x.cat || '').trim() !== $('mHkCat').value.trim() || num(x.rate) !== num($('mHkRate').value) || num(x.shipRate) !== num($('mHkShip').value) || isPrepaidItem(x) !== $('mHkPrepaid').checked){
-      toast('兩筆的分類、匯率、運台單價或已付狀態不同，先改成一樣才能併'); return;
-    }
-    var sent = matchZhu2().sent;
-    if (sent[x.id] && sent[x.id] !== sent[rec.id]){ toast('序號 ' + hkSeqLabel(x) + ' 已經單獨在朱二了，請先到朱二刪掉那一筆'); return; }
-    if (!confirm('把這筆併進來？\n\n' + hkSeqLabel(x) + '　' + (x.item || '') + '\n數量 ' + fmtDec(x.qty, 0) + '，人民幣 ' + fmtDec(x.rmb, 2) + ' 元，重量 ' + fmtDec(x.weight, 2) + ' kg')) return;
-    // 原本兩筆各自的數量、狀態、發貨日照原樣保留
+  /* 序號可以填一個、多個或範圍（1504-1512、20261504-20261512） */
+  function absorbSeqs(txt){
+    var list = [], bad = '';
+    function no(t){ return /^20\d\d\d{3,}$/.test(t) ? Number(t.slice(4)) : Number(t); }
+    txt.replace(/\s*[-–—~～至到]\s*/g, '-').split(/[、,，;；\s]+/).filter(Boolean).forEach(function(t){
+      var m = t.match(/^(\d+)(?:-(\d+))?$/), a = m && no(m[1]), z = m && no(m[2] || m[1]);
+      if (!m || z < a || z - a > 60){ bad = t; return; }
+      for (var n = a; n <= z; n++){
+        var x = DATA.haikuai.filter(function(h){ return hkSeqNo(h) === n; })[0];
+        if (!x) bad = String(n);
+        else if (x !== rec && bxMerged.indexOf(x) < 0 && list.indexOf(x) < 0) list.push(x);
+      }
+    });
+    if (bad){ toast('交易明細找不到序號 ' + bad); return; }
+    if (!list.length){ toast('請填要併進來的序號'); return; }
+    absorb(list);
+  }
+  /* 把另外幾筆交易併進來。箱子裡已經有同運單號的，用那一箱；數量、金額已經算進來的不再加一次 */
+  function absorb(xs){
+    var no = seqRange(xs.map(hkSeqNo)), sent = matchZhu2().sent;
+    var diff = xs.filter(function(x){
+      return String(x.cat || '').trim() !== $('mHkCat').value.trim() || num(x.rate) !== num($('mHkRate').value) || num(x.shipRate) !== num($('mHkShip').value) || isPrepaidItem(x) !== $('mHkPrepaid').checked;
+    });
+    if (diff.length){ toast('序號 ' + seqRange(diff.map(hkSeqNo)) + ' 的分類、匯率、運台單價或已付狀態不同，先改成一樣才能併'); return; }
+    var inZ2 = xs.filter(function(x){ return sent[x.id] && sent[x.id] !== sent[rec && rec.id]; });
+    if (inZ2.length){ toast('序號 ' + seqRange(inZ2.map(hkSeqNo)) + ' 已經單獨在朱二了，請先到朱二刪掉'); return; }
     if (!bx.length) bx.push({ t: $('mHkTrack').value.trim(), w: num($('mHkWeight').value) });
     var mine = bx.filter(function(b){ return b.t || num(b.w) > 0 || hasVal(b.q); });
-    mine.forEach(function(b){ var o = boxState(rec, b); b.s = o.s; b.d = o.d; });
-    function own(b){ var o = boxState(x, b); return { t: b.t || '', w: num(b.w), q: b.q, s: o.s, d: o.d }; }
-    boxShares(mine, num($('mHkQty').value), 0).forEach(function(b, i){ mine[i].q = b.q; });
-    bx = mine.concat(hasBoxes(x) ? boxShares(x.boxes, x.qty, 0).map(own) : [own({ t: x.tracking, w: x.weight, q: num(x.qty) })]);
-    $('mHkQty').value = round2(num($('mHkQty').value) + num(x.qty));
-    $('mHkRmb').value = round2(num($('mHkRmb').value) + num(x.rmb));
-    bxMerged.push(x);
+    var qty = num($('mHkQty').value), rmb = num($('mHkRmb').value), sh = boxShares(mine, qty, rmb);
+    function boxOf(x){ var k = boxKey(x.tracking); return k && !hasBoxes(x) ? mine.filter(function(b){ return !b.src && boxKey(b.t) === k; })[0] : null; }
+    function sum(l, k){ return l.reduce(function(a, x){ return a + num(x[k]); }, 0); }
+    var had = xs.filter(boxOf), idx = had.map(function(x){ return mine.indexOf(boxOf(x)); }), part = idx.map(function(i){ return sh[i]; });
+    var counted = had.length > 0 && Math.abs(sum(part, 'q') - sum(had, 'qty')) < 0.5 && Math.abs(sum(part, 'rmb') - sum(had, 'rmb')) < 1;
+    var add = counted ? xs.filter(function(x){ return had.indexOf(x) < 0; }) : xs;
+    var own = mine.filter(function(b, i){ return idx.indexOf(i) < 0; });
+    if (!own.length && !counted){ toast('請先把這一筆自己的運單號也加成一箱'); return; }
+    var toQty = round2(qty + sum(add, 'qty')), toRmb = round2(rmb + sum(add, 'rmb'));
+    if (!confirm('把序號 ' + no + ' 共 ' + xs.length + ' 筆併進這一筆？\n\n' + (add.length ? '數量 ' + fmtDec(qty, 0) + ' → ' + fmtDec(toQty, 0) + '\n人民幣 ' + fmtDec(rmb, 2) + ' → ' + fmtDec(toRmb, 2) + ' 元' :
+      '數量 ' + fmtDec(qty, 0) + '、人民幣 ' + fmtDec(rmb, 2) + ' 元已經包含這幾筆，不會再加') + '\n\n按儲存後，這 ' + xs.length + ' 筆不再單獨列出，原序號會顯示在各箱。')){ toast('沒有併，資料沒有變'); return; }
+    // 原本各筆的數量、狀態、發貨日照原樣保留，並記下原序號 n
+    (counted ? own.map(function(b){ return sh[mine.indexOf(b)]; }) : boxShares(own, qty, 0)).forEach(function(o, i){ own[i].q = o.q; });
+    mine.forEach(function(b){ if (rec){ var o = boxState(rec, b); b.s = o.s; b.d = o.d; } });
+    if (rec && own.length === 1 && !hasVal(own[0].n)) own[0].n = hkSeqNo(rec);
+    xs.forEach(function(x){
+      var b = boxOf(x), src = { x: x, add: add.indexOf(x) > -1 };
+      (hasBoxes(x) ? boxShares(x.boxes, x.qty, 0) : [{ t: x.tracking, w: x.weight, q: num(x.qty), n: hkSeqNo(x) }]).forEach(function(o){
+        var st = boxState(x, o), to = b || {};
+        to.t = o.t || ''; to.w = num(to.w) > 0 ? num(to.w) : num(o.w); to.q = o.q; to.s = st.s; to.d = st.d; to.n = hasVal(o.n) ? o.n : hkSeqNo(x); to.src = src;
+        if (!b) mine.push(to);
+      });
+      bxMerged.push(x);
+    });
+    if (mine.every(function(b){ return hasVal(b.n); })) mine.sort(function(a, b){ return num(a.n) - num(b.n); });
+    bx = mine;
+    $('mHkQty').value = toQty;
+    $('mHkRmb').value = toRmb;
     modalDirty = true;
     drawBoxes();
+    toast('已併進 ' + xs.length + ' 筆，按儲存才生效');
   }
   ['mHkQty','mHkRmb'].forEach(function(id){ $(id).addEventListener('input', calcBoxes); });
   ['mHkRate','mHkShip'].forEach(function(id){
@@ -3755,6 +3851,7 @@ function openHaikuaiModal(rec){
     updatePrev();
   });
   drawBoxes();
+  if (joinNow && joinNow.length) absorb(joinNow);
   $('mHkItem').addEventListener('input', function(){
     if (this.value.indexOf('已付') > -1 && !$('mHkPrepaid').checked){
       $('mHkPrepaid').checked = true;
