@@ -240,10 +240,8 @@ button.tag-cat2.sent:hover{background:#b80000}
 .bd-row .chk{flex-shrink:0;margin-top:2px}
 .addr-show{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);margin-bottom:8px}
 .addr-show label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--ink);min-height:28px}
-.addr-move{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
-.addr-drag{padding:4px 8px;font-size:17px;line-height:1.2;color:var(--muted);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
-.addr-card.dragging{opacity:.45}
-.addr-card.drop{outline:2.5px dashed var(--accent);outline-offset:-2px}
+.addr-move{display:inline-flex;align-items:center;gap:5px;margin-left:auto;font-size:13px;color:var(--muted)}
+.addr-no{width:46px;min-height:34px;padding:4px;text-align:center;font-size:16px;font-weight:800;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink)}
 .addr-opt{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;font-size:12.5px}
 .addr-opt:hover{border-color:var(--accent);background:var(--accent-soft)}
 .addr-opt input{margin-top:3px;flex-shrink:0}
@@ -571,7 +569,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.65';
+var APP_VERSION = 'v4.66';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -4334,7 +4332,7 @@ function renderAddresses(){
     .filter(function(a){ return !q || a.text.toLowerCase().indexOf(q) > -1; });
   el.innerHTML =
     '<div class="card">' +
-      '<div class="card-head"><div><h3 class="card-title">收貨地址（共 ' + list.length + ' 筆）</h3><span class="card-sub">僅存於本機瀏覽器，編輯後會同步套用至發貨通知</span></div>' +
+      '<div class="card-head"><div><h3 class="card-title">收貨地址（共 ' + list.length + ' 筆）</h3><span class="card-sub">僅存於本機瀏覽器，編輯後會同步套用至發貨通知' + (DATA.addresses.length < 2 ? '' : '。改「排第幾位」的數字就能換位置，後面的會依序往後') + '</span></div>' +
       '<button type="button" class="btn btn-primary btn-sm no-print" id="btnAddAddr">+ 新增地址</button></div>' +
       '<div class="filters no-print"><input type="search" class="search" id="addrSearch" placeholder="搜尋地址或姓名..." value="' + esc(ui.addrQuery) + '"></div>' +
       '<div class="addr-grid">' +
@@ -4349,10 +4347,7 @@ function renderAddresses(){
             '<button type="button" class="btn btn-primary btn-sm" data-acopy="' + a.idx + '">複製地址</button>' +
             '<button type="button" class="btn btn-sm" data-aedit="' + a.idx + '">改</button>' +
             '<button type="button" class="btn btn-sm btn-warn" data-adel="' + a.idx + '">刪</button>' +
-            (q || DATA.addresses.length < 2 ? '' : '<span class="addr-move">' +
-              '<button type="button" class="btn btn-sm" data-amove="-1" data-i="' + a.idx + '" aria-label="往前移"' + (a.idx ? '' : ' disabled') + '>◀</button>' +
-              '<button type="button" class="btn btn-sm" data-amove="1" data-i="' + a.idx + '" aria-label="往後移"' + (a.idx < DATA.addresses.length - 1 ? '' : ' disabled') + '>▶</button>' +
-              '<span class="addr-drag" data-adrag="' + a.idx + '" title="按住拖曳到想要的位置">⠿</span></span>') +
+            (DATA.addresses.length < 2 ? '' : '<label class="addr-move">排第<input class="addr-no" type="text" inputmode="numeric" autocomplete="off" data-ano="' + a.idx + '" value="' + (a.idx + 1) + '" aria-label="排第幾位">位</label>') +
           '</div></div>';
       }).join('') +
       '</div>' +
@@ -4373,38 +4368,17 @@ function renderAddresses(){
       toast((k === 'hideId' ? '身分證' : '手機號') + (cb.checked ? '會' : '不會') + '出現在這筆地址');
     });
   });
-  el.querySelectorAll('[data-amove]').forEach(function(b){
-    b.addEventListener('click', function(){
-      var i = parseInt(b.getAttribute('data-i'), 10);
-      moveAddress(i, i + parseInt(b.getAttribute('data-amove'), 10));
-    });
-  });
-  // 按住 ⠿ 拖曳：滑鼠和手指都可以，放在哪張卡片上就移到那個位置
-  el.querySelectorAll('[data-adrag]').forEach(function(h){
-    h.addEventListener('pointerdown', function(e){
-      e.preventDefault();
-      var from = parseInt(h.getAttribute('data-adrag'), 10), card = h.closest('.addr-card'), over = null;
-      try { h.setPointerCapture(e.pointerId); } catch(err){}
-      card.classList.add('dragging');
-      function move(ev){
-        var hit = document.elementFromPoint(ev.clientX, ev.clientY);
-        hit = hit && hit.closest('[data-acard]');
-        if (hit === over) return;
-        if (over) over.classList.remove('drop');
-        over = hit && hit !== card ? hit : null;
-        if (over) over.classList.add('drop');
-      }
-      function end(ev){
-        h.removeEventListener('pointermove', move);
-        h.removeEventListener('pointerup', end);
-        h.removeEventListener('pointercancel', end);
-        card.classList.remove('dragging');
-        if (over) over.classList.remove('drop');
-        if (ev.type === 'pointerup' && over) moveAddress(from, parseInt(over.getAttribute('data-acard'), 10));
-      }
-      h.addEventListener('pointermove', move);
-      h.addEventListener('pointerup', end);
-      h.addEventListener('pointercancel', end);
+  el.querySelectorAll('[data-ano]').forEach(function(inp){
+    var from = parseInt(inp.getAttribute('data-ano'), 10);
+    inp.addEventListener('focus', function(){ inp.select(); });
+    inp.addEventListener('keydown', function(e){ if (e.key === 'Enter') inp.blur(); });
+    inp.addEventListener('change', function(){
+      var t = inp.value.trim().replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 65248); });
+      if (!/^\d+$/.test(t) || +t < 1){ inp.value = from + 1; toast('請填 1 到 ' + DATA.addresses.length + ' 的數字'); return; }
+      var to = Math.min(+t, DATA.addresses.length) - 1;
+      if (to === from){ inp.value = from + 1; return; }
+      moveAddress(from, to);
+      toast('已移到第 ' + (to + 1) + ' 位');
     });
   });
   el.querySelectorAll('[data-acopy]').forEach(function(b){
