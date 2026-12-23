@@ -304,6 +304,8 @@ button.tag-cat2.sent:hover{background:#b80000}
   .toolbar::-webkit-scrollbar,.pill-row::-webkit-scrollbar,.z2-line::-webkit-scrollbar{display:none}
   .toolbar>*,.pill-row>*,.z2-line>*{flex-shrink:0;white-space:nowrap}
   .z2-line .z2-sums{flex-wrap:nowrap}
+  .pill-row.closed{width:auto}
+  #hkSearch{min-width:120px}
   .kpi-val{font-size:18px}
   .form-grid{grid-template-columns:1fr}
   .field.full{grid-column:auto}
@@ -464,7 +466,7 @@ button.tag-cat2.sent:hover{background:#b80000}
       </div>
     </div>
     <div class="toolbar no-print">
-      <button type="button" class="btn" id="btnExportJson">匯出 JSON</button>
+      <button type="button" class="btn btn-primary" id="btnExportJson">匯出 JSON</button>
       <label class="btn" style="cursor:pointer">匯入 JSON<input type="file" id="fileImportJson" accept=".json" hidden></label>
       <button type="button" class="btn" id="btnPrint">列印</button>
       <button type="button" class="btn btn-warn" id="btnClearData">清空</button>
@@ -557,7 +559,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.54';
+var APP_VERSION = 'v4.55';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2562,6 +2564,19 @@ function renderHaikuai(){
 
   var z2Match = matchZhu2(), z2Sent = z2Match.sent;
 
+  var shipPills = [['all','全部狀態'], ['pending','未發 (' + cntPending + ')'], ['transit','已發未到 (' + cntTransit + ')'], ['received','已到台 (' + cntReceived + ')']];
+  var catPills = [['__ALL__','全分類 (' + DATA.haikuai.length + ')']].concat(cats.map(function(c){ return [c.key, c.key + ' (' + c.count + ')']; }));
+  // 狀態、分類預設收合，只顯示目前選的那一個；點開才列出全部，選好自動收回
+  function pillRow(name, pills, cur, attr){
+    if (ui.hkPillOpen !== name){
+      var on = pills.filter(function(p){ return p[0] === cur; })[0] || [cur, cur];
+      return '<div class="pill-row closed"><button type="button" class="cpill' + (on === pills[0] ? '' : ' active') + '" data-pill-open="' + name + '" aria-expanded="false">' + esc(on[1]) + ' ▾</button></div>';
+    }
+    return '<div class="pill-row"><button type="button" class="cpill" data-pill-open="" aria-expanded="true">收合 ▴</button>' + pills.map(function(p){
+      return '<button type="button" class="cpill' + (p[0] === cur ? ' active' : '') + '" ' + attr + '="' + esc(p[0]) + '">' + esc(p[1]) + '</button>';
+    }).join('') + '</div>';
+  }
+
   var html =
     '<div class="card">' +
       '<div class="card-head">' +
@@ -2591,18 +2606,8 @@ function renderHaikuai(){
         '</div>' : '') +
       '<div class="filters no-print">' +
         '<input type="search" class="search" id="hkSearch" placeholder="搜尋商品、運單號、發貨日..." value="' + esc(ui.hkQuery) + '">' +
-        '<div class="pill-row">' +
-          '<button type="button" class="cpill ' + (ui.hkShipFilter==='all'?'active':'') + '" data-shf="all">全部狀態</button>' +
-          '<button type="button" class="cpill ' + (ui.hkShipFilter==='pending'?'active':'') + '" data-shf="pending">未發 (' + cntPending + ')</button>' +
-          '<button type="button" class="cpill ' + (ui.hkShipFilter==='transit'?'active':'') + '" data-shf="transit">已發未到 (' + cntTransit + ')</button>' +
-          '<button type="button" class="cpill ' + (ui.hkShipFilter==='received'?'active':'') + '" data-shf="received">已到台 (' + cntReceived + ')</button>' +
-        '</div>' +
-        '<div class="pill-row">' +
-          '<button type="button" class="cpill ' + (ui.hkCat === '__ALL__' ? 'active' : '') + '" data-cat="__ALL__">全分類 (' + DATA.haikuai.length + ')</button>' +
-          cats.map(function(c){
-            return '<button type="button" class="cpill ' + (ui.hkCat === c.key ? 'active' : '') + '" data-cat="' + esc(c.key) + '">' + esc(c.key) + ' (' + c.count + ')</button>';
-          }).join('') +
-        '</div>' +
+        pillRow('ship', shipPills, ui.hkShipFilter, 'data-shf') +
+        pillRow('cat', catPills, ui.hkCat, 'data-cat') +
       '</div>' +
       '<div class="tbl-wrap"><table><thead><tr>' +
         '<th class="ctr">序號</th>' +
@@ -2676,9 +2681,16 @@ function renderHaikuai(){
     var ns = $('hkSearch');
     if (ns){ ns.focus(); try { ns.setSelectionRange(pos, pos); } catch(err){} }
   });
+  el.querySelectorAll('[data-pill-open]').forEach(function(b){
+    b.addEventListener('click', function(){
+      ui.hkPillOpen = b.getAttribute('data-pill-open');
+      renderHaikuai();
+    });
+  });
   el.querySelectorAll('[data-shf]').forEach(function(b){
     b.addEventListener('click', function(){
       ui.hkShipFilter = b.getAttribute('data-shf');
+      ui.hkPillOpen = '';
       ui.hkPage = 1;
       renderHaikuai();
     });
@@ -2686,6 +2698,7 @@ function renderHaikuai(){
   el.querySelectorAll('.cpill[data-cat]').forEach(function(b){
     b.addEventListener('click', function(){
       ui.hkCat = b.getAttribute('data-cat');
+      ui.hkPillOpen = '';
       ui.hkPage = 1;
       renderHaikuai();
     });
