@@ -569,7 +569,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.66';
+var APP_VERSION = 'v4.67';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1558,9 +1558,33 @@ function exportJson(){
   a.download = 'SO里_備份_' + todayISO().replace(/-/g,'') + '_' + [d.getHours(), d.getMinutes(), d.getSeconds()].map(function(n){ return String(n).padStart(2, '0'); }).join('') + '.json';
   a.click();
   setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+  markFileSaved();
   toast('已匯出：' + a.download);
 }
 
+/* 記住最後一次匯出或匯入時的資料版本：之後又改過，就知道有還沒匯出的修改 */
+var FILE_MARK_KEY = 'pppchin8-file-mark';
+function markFileSaved(){ try { localStorage.setItem(FILE_MARK_KEY, String(num(DATA.syncTs))); } catch(e){} }
+function hasUnsavedEdits(){
+  var m = 0;
+  try { m = num(localStorage.getItem(FILE_MARK_KEY)); } catch(e){}
+  return DATA.hasData && m > 0 && num(DATA.syncTs) > m;
+}
+function isPhone(){ return /Android|iPhone|iPad/i.test(navigator.userAgent); }
+/* 手機雲端硬碟開著「僅透過 Wi-Fi 傳輸檔案」時，用行動網路不會更新清單 */
+function onMobileData(){ return !!(navigator.connection && navigator.connection.type === 'cellular'); }
+function openNoFileTip(){
+  openModal('找不到最新的檔案嗎？',
+    '<div style="font-size:15.5px;line-height:1.8">' +
+      (onMobileData() ? '<div style="background:#fff4d6;border:1px solid #e6c67c;border-radius:10px;padding:9px 12px;margin-bottom:10px;color:#8a4f06;font-weight:800">你現在用的是行動網路，沒有連 Wi-Fi，雲端硬碟可能因此沒更新。</div>' : '') +
+      '<ol style="margin:0;padding-left:22px">' +
+        '<li>先<strong>連上 Wi-Fi</strong>；或打開「雲端硬碟」App → 設定，把「<strong>僅透過 Wi-Fi 傳輸檔案</strong>」關掉。</li>' +
+        '<li>在雲端硬碟 App 打開放備份的資料夾，下拉更新，看到新檔名再回來匯入。</li>' +
+        '<li>檔名後面是匯出的日期和時間，選<strong>數字最大</strong>的那份。</li>' +
+        '<li>還是沒有，就看電腦的雲端硬碟網頁有沒有那個檔，確認有上傳、帳號也相同。</li>' +
+      '</ol></div>', closeModal);
+  $('modalSave').textContent = '知道了';
+}
 function importJson(file){
   if (!file) return;
   var reader = new FileReader();
@@ -1575,8 +1599,11 @@ function importJson(file){
         if (!confirm((same ? '這份檔案和現在的資料一樣，沒有更新的內容。' : ft === nt ? '這份檔案和現在的資料時間相同，但內容不同。' : '注意：這份檔案比現在的資料舊。') +
           '\n\n檔案：' + (parsed.updatedAt || '—') + '，' + parsed.haikuai.length + ' 筆' +
           '\n現在：' + (DATA.updatedAt || '—') + '，' + DATA.haikuai.length + ' 筆' +
-          (same || ft < nt ? '\n\n如果剛從另一台上傳，可能是雲端硬碟還沒更新。請看檔名的時間，重新下載最新那份。' : '') +
+          (same || ft < nt ? '\n\n如果剛從另一台上傳，可能是雲端硬碟還沒更新' + (onMobileData() ? '（你現在沒有連 Wi-Fi）' : '') + '。請連上 Wi-Fi，在雲端硬碟下拉更新，選檔名時間最新的那份。' : '') +
           '\n\n還是要用這份檔案蓋掉現在的資料嗎？')){ toast('沒有匯入，資料沒有變'); return; }
+      } else if (hasUnsavedEdits() && !confirm('這台有改過、還沒匯出的資料，匯入後會被蓋掉。\n\n這台最後修改：' + (DATA.updatedAt || '—') + '，' + DATA.haikuai.length + ' 筆' +
+          '\n要匯入的檔案：' + (parsed.updatedAt || '—') + '，' + parsed.haikuai.length + ' 筆\n\n要保留這台的修改，請按取消，先匯出 JSON。\n\n確定要匯入嗎？')){
+        toast('沒有匯入，資料沒有變'); return;
       }
       DATA = Object.assign(emptyData(), parsed);
       fixPrepaidHaikuai(DATA);
@@ -1584,6 +1611,7 @@ function importJson(file){
       if (!DATA.updatedAt) DATA.updatedAt = nowStamp();
       // 保留檔案原本的修改時間，兩台才比得出誰新
       saveData({ keepSyncMeta: true });
+      markFileSaved();
       renderAll();
       toast('已匯入 ' + DATA.updatedAt + ' 的資料，' + DATA.haikuai.length + ' 筆');
     } catch(err){
@@ -4849,6 +4877,8 @@ function bindEvents(){
     if (e.target.files && e.target.files[0]) importJson(e.target.files[0]);
     e.target.value = '';
   });
+  // 手機選檔案時按了返回，多半是找不到新檔
+  $('fileImportJson').addEventListener('cancel', function(){ if (isPhone()) openNoFileTip(); });
   $('btnPrint').addEventListener('click', function(){ window.print(); });
   $('btnClearData').addEventListener('click', function(){
     if (!confirm('確定要清空本機已匯入的所有海快帳務資料？（不會影響您的原始 Excel 檔案）')) return;
