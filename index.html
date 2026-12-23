@@ -169,7 +169,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 .hk-adj-d{font-size:11.5px;color:#8a4f06;white-space:nowrap}
 @media print{.hk-adj{border:0;background:none;padding:0;min-height:0;font-size:inherit}}
 .z2-date{width:74px;min-height:36px;padding:4px 6px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:16px}
-@media print{.z2-date{border:0;background:none;padding:0;width:auto;min-height:0;font-size:inherit}}
+@media print{.z2-date::placeholder,.hk-adj::placeholder{color:transparent}.z2-date{border:0;background:none;padding:0;width:auto;min-height:0;font-size:inherit}}
 .prepaid-chip{display:inline-block;margin:3px 4px 0 0;padding:1px 6px;border-radius:6px;background:#e6f2fc;border:1px solid #9cc4e8;color:#1d5488;font-size:10.5px;font-weight:700;vertical-align:middle}
 .bill-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .bill-chip{border-radius:10px;padding:8px 10px;border:1px solid var(--border);text-align:center}
@@ -563,7 +563,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.59';
+var APP_VERSION = 'v4.60';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2768,9 +2768,9 @@ function renderHaikuai(){
         '<div><h3 class="card-title">交易明細（共 ' + fmtInt(filtered.length) + ' 筆）</h3>' +
         '<div class="card-sub">目前匯率：<strong>' + fmtDec(curRates.rate, 2) + '</strong>｜運台：<strong>' + fmtDec(curRates.shipRate, 2) + '</strong>｜台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg｜<span style="color:#a82216;font-weight:700">紅=已到台</span>・<span style="color:#b56509;font-weight:700">桔=已發未到</span>・<span>黑=未發</span></div></div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
-          '<button type="button" class="btn btn-sm" id="btnOpenFreight">運費表/餘資(' + fmtDec(num(DATA.shipCredit), 1) + ')</button>' +
           '<button type="button" class="btn btn-sm" id="btnOpenAlipay">支付寶代付訊息</button>' +
           '<button type="button" class="btn btn-sm" id="btnBatchWeight">批次補重量</button>' +
+          '<button type="button" class="btn btn-sm" id="btnOpenFreight">運費表/餘資(' + fmtDec(num(DATA.shipCredit), 1) + ')</button>' +
           '<button type="button" class="btn btn-primary btn-sm" id="btnAddHk">+ 新增交易</button>' +
         '</div>' +
       '</div>' +
@@ -3443,7 +3443,8 @@ function renderZhu2Into(body, rerender){
       selOut += num(obj.row.expense);
     }
   });
-  var selNet = selOut - selIn;
+  // 請款看的是整本帳的餘額，不是勾選幾筆相減：正的是還有餘額，負的才要補款
+  var bookBal = round2(allIn - allOut), balTxt = (bookBal > 0 ? '+' : '') + fmtInt(bookBal);
   var dups = matchZhu2().dups;
   // 重複的那筆要刪除，不必再改金額
   var over = findZhu2Overcharged().filter(function(o){ return !dups.some(function(d){ return d.extra === o.row; }); });
@@ -3460,7 +3461,7 @@ function renderZhu2Into(body, rerender){
       '<button type="button" class="btn btn-primary btn-sm" id="btnZ2FixPaid">查看並改為只計運費</button></div>' : '') +
     (selRows.length > 0 ?
       '<div class="batch-bar no-print">' +
-        '<div>已勾選請款 <strong>' + selRows.length + '</strong> 筆｜支出：<strong>' + fmtInt(selOut) + '</strong>｜入帳：<strong>' + fmtInt(selIn) + '</strong>｜應請款淨額：<strong>' + fmtInt(selNet) + '</strong>' + '</div>' +
+        '<div>已勾選請款 <strong>' + selRows.length + '</strong> 筆｜支出：<strong>' + fmtInt(selOut) + '</strong>｜入帳：<strong>' + fmtInt(selIn) + '</strong>｜帳本餘額：<strong class="' + (bookBal < 0 ? 'z2-bal-neg' : '') + '">' + balTxt + '</strong>' + '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
           '<button type="button" class="btn btn-primary btn-sm" id="btnZ2CopyBill">複製請款訊息</button>' +
           '<button type="button" class="btn btn-sm" id="btnZ2PrintSel">列印勾選</button>' +
@@ -3496,13 +3497,13 @@ function renderZhu2Into(body, rerender){
         var tags = paidChip(zhu2PaidState(r));
         return '<tr class="' + rowCls + '">' +
           '<td class="ctr no-print"><input type="checkbox" class="chk" data-z2-sel="' + obj.idx + '" ' + (isSel?'checked':'') + ' aria-label="勾選請款"></td>' +
-          '<td class="ctr mono" style="color:var(--muted)">' + (obj.src ? '<span class="z2-src' + (obj.src.dup ? ' dup" title="這個序號在朱二有兩筆，請按上方「查看重複」"' : obj.src.sure ? '"' : ' guess" title="用品名、日期、金額推測的，按「改」可以確認或更正"') + '>' + esc(obj.src.text) + (obj.src.sure ? '' : '<span class="no-print"> ?</span>') + '</span>' : '') + '</td><td style="white-space:nowrap;color:var(--muted)"><input class="z2-date" data-z2-date="' + obj.idx + '" value="' + esc(fmtMD(r.shipDate)) + '" placeholder="月/日" autocomplete="off" aria-label="發貨日（月/日）"></td><td class="z2-name">' + esc(r.item) +
+          '<td class="ctr mono" style="color:var(--muted)">' + (obj.src ? '<span class="z2-src' + (obj.src.dup ? ' dup" title="這個序號在朱二有兩筆，請按上方「查看重複」"' : obj.src.sure ? '"' : ' guess" title="用品名、日期、金額推測的，按「改」可以確認或更正"') + '>' + esc(obj.src.text) + (obj.src.sure ? '' : '<span class="no-print"> ?</span>') + '</span>' : '') + '</td><td style="white-space:nowrap;color:var(--muted)">' + (obj.src ? '<input class="z2-date" data-z2-date="' + obj.idx + '" value="' + esc(fmtMD(r.shipDate)) + '" placeholder="月/日" autocomplete="off" aria-label="發貨日（月/日）">' : esc(fmtMD(r.shipDate))) + '</td><td class="z2-name">' + esc(r.item) +
             (tags ? '<br>' + tags : '') +
             (r.note ? (tags ? ' ' : '<br>') + '<button type="button" class="note-chip" data-z2-note="' + obj.idx + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') +
           '</td><td class="num">' + (r.qty===''?'':fmtDec(r.qty,1)) + '</td><td class="num amt-in">' + (r.income?fmtInt(r.income):'') + '</td><td class="num amt-out">' + (r.expense?fmtInt(r.expense):'') + '</td><td class="num" style="color:var(--muted)">' + (r.unitPrice?fmtDec(r.unitPrice,1):'') + '</td><td class="num ' + balCls + '">' + fmtInt(r.balance) + '</td>' +
           '<td class="ctr no-print ops-sticky" style="white-space:nowrap"><button type="button" class="btn btn-sm" data-z2-edit="' + obj.idx + '">改</button> <button type="button" class="btn btn-sm btn-warn" data-z2-del="' + obj.idx + '">刪</button></td></tr>';
       }).join('') +
-      '<tr class="z2-print-summary"><td colspan="4">勾選合計（' + selRows.length + ' 筆）</td><td class="num">' + fmtInt(selIn) + '</td><td class="num">' + fmtInt(selOut) + '</td><td class="num" colspan="2">應請款：' + fmtInt(selNet) + '</td></tr>' +
+      '<tr class="z2-print-summary"><td colspan="4">勾選合計（' + selRows.length + ' 筆）</td><td class="num">' + fmtInt(selIn) + '</td><td class="num">' + fmtInt(selOut) + '</td><td class="num" colspan="2">帳本餘額：<span class="' + (bookBal < 0 ? 'z2-bal-neg' : '') + '">' + balTxt + '</span></td></tr>' +
       '</tbody></table></div></div>';
 
   fitZhu2Table();
@@ -3565,9 +3566,7 @@ function renderZhu2Into(body, rerender){
     setTimeout(function(){ document.body.classList.remove('printing-z2-sel'); }, 600);
   });
   if ($('btnZ2CopyBill')) $('btnZ2CopyBill').addEventListener('click', function(){
-    var isCredit = selNet < 0;
-    var netLabel = isCredit ? '尚餘預付款' : '應請款金額';
-    var netAbs = Math.abs(selNet);
+    var isCredit = bookBal >= 0;
     var lines = ['📋【朱二請款明細】' + todayISO().replace(/-/g,'/') + '（共 ' + selRows.length + ' 筆）', ''];
     var visualRowsHtml = '';
     selRows.forEach(function(obj, i){
@@ -3597,14 +3596,14 @@ function renderZhu2Into(body, rerender){
     lines.push('━━━━━━━━━━━━');
     lines.push('🔴 支出合計：' + fmtInt(selOut) + ' 元');
     if (selIn > 0) lines.push('🟢 入帳合計：' + fmtInt(selIn) + ' 元');
-    lines.push((isCredit ? '🔵 尚餘預付款：' : '🟠 應請款金額：') + fmtInt(netAbs) + ' 元');
+    lines.push((isCredit ? '🔵 帳本餘額：' : '🟠 帳本餘額：') + balTxt + ' 元' + (isCredit ? '' : '（不足，請補款）'));
     var msg = lines.join('\n');
 
     var bodyHtml =
       '<div class="bill-chips">' +
         '<div class="bill-chip bc-exp"><div class="bc-l">支出合計</div><div class="bc-v">' + fmtInt(selOut) + '</div></div>' +
         '<div class="bill-chip bc-inc"><div class="bc-l">入帳合計</div><div class="bc-v">' + fmtInt(selIn) + '</div></div>' +
-        '<div class="bill-chip ' + (isCredit ? 'bc-credit' : 'bc-net') + '"><div class="bc-l">' + netLabel + '</div><div class="bc-v">' + fmtInt(netAbs) + '</div></div>' +
+        '<div class="bill-chip ' + (isCredit ? 'bc-credit' : 'bc-net') + '"><div class="bc-l">帳本餘額</div><div class="bc-v">' + balTxt + '</div></div>' +
       '</div>' +
       '<div style="margin-bottom:8px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#fff;text-align:center">' +
         '<img id="billImgPreview" alt="請款明細圖片預覽" style="display:block;width:100%;height:auto">' +
@@ -3733,7 +3732,7 @@ function renderZhu2Into(body, rerender){
       ctx.textAlign = 'right';
       ctx.font = '900 18px "Noto Sans TC","Microsoft JhengHei",sans-serif';
       ctx.fillStyle = isCredit ? '#10505f' : '#854504';
-      ctx.fillText(netLabel + '：' + fmtInt(netAbs) + ' 元', xExp, sy);
+      ctx.fillText('帳本餘額：' + balTxt + ' 元', xExp, sy);
 
       return canvas;
     }
