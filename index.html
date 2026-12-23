@@ -247,6 +247,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 }
 .batch-bar{background:#fdecd9;border:1.5px solid #e6b486;border-radius:12px;padding:8px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .batch-bar strong{color:var(--accent-dark)}
+@media (max-width:760px){.batch-bar.pack-none{display:none}}
 .bd-row{display:flex;align-items:flex-start;gap:8px;padding:5px 0;line-height:1.45;word-break:break-word}
 .bd-row .chk{flex-shrink:0;margin-top:2px}
 .addr-show{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);margin-bottom:8px}
@@ -421,6 +422,21 @@ button.tag-cat2.sent:hover{background:#b80000}
   .modal-head{padding-top:calc(12px + env(safe-area-inset-top,0px))}
 }
 
+/* 勾選打包視窗 */
+.pk-top{position:sticky;top:-16px;z-index:2;background:var(--card);margin-top:-16px;padding:16px 0 8px}
+.pk-top .search{width:100%;min-height:46px;font-size:16px;margin-bottom:8px}
+.pk-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.pk-item{border:1.5px solid var(--border);border-radius:12px;background:#fff;margin-bottom:8px;overflow:hidden}
+.pk-item.on{border-color:var(--accent);background:#e6f1fb}
+.pk-row{display:flex;gap:12px;align-items:flex-start;padding:11px 12px;cursor:pointer}
+.pk-row .chk{margin-top:1px}
+.pk-main{flex:1;min-width:0;overflow-wrap:anywhere;font-size:16px;line-height:1.45}
+.pk-sub{font-size:14px;color:var(--muted)}
+.pk-box{padding:8px 12px 8px 48px;border-top:1px dashed var(--border);font-size:14.5px;align-items:center}
+.pk-foot{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-size:15px;line-height:1.5}
+.pk-foot>div{flex:1;min-width:0}
+.pk-foot strong{color:var(--accent-dark)}
+
 /* Cloud Sync UI */
 .btn-sync{background:#246a4d;border-color:#246a4d;color:#fffdf8}
 .btn-sync:hover{background:#1b523b}
@@ -580,7 +596,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.75';
+var APP_VERSION = 'v4.76';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -608,6 +624,7 @@ var ui = {
   lastCopyTsv: ''
 };
 var modalSaveFn = null;
+var modalCloseFn = null; // 視窗關掉後要做的事，不管按哪個鍵關
 var modalDirty = false;
 var activeFileHandle = null;
 
@@ -1926,6 +1943,7 @@ function openModal(title, html, onSave){
   document.querySelector('.modal').classList.toggle('wide', !!$('modalBody').querySelector('.cols4,.panes'));
   document.querySelector('.modal').classList.toggle('xwide', !!$('modalBody').querySelector('.panes3'));
   modalSaveFn = onSave;
+  modalCloseFn = null;
   modalDirty = false;
   $('modalBg').classList.add('open');
 }
@@ -1935,6 +1953,10 @@ function closeModal(){
   modalSaveFn = null;
   modalDirty = false;
   $('leaveBg').classList.remove('open');
+  $('modalCancel').textContent = '取消';
+  var after = modalCloseFn;
+  modalCloseFn = null;
+  if (after) after();
 }
 /* 使用者主動關閉視窗：填過內容還沒儲存就先詢問 */
 function requestCloseModal(){
@@ -1946,6 +1968,7 @@ function markModalDirty(e){
   var t = e.target;
   // 訊息產生器只有手動改過訊息才算，切換選項不打擾
   if (($('sdMsg') || $('apMsg')) && t.id !== 'sdMsg' && t.id !== 'apMsg') return;
+  if ($('pkList')) return; // 勾選打包是即時記住的，不用問
   modalDirty = true;
 }
 
@@ -2802,6 +2825,126 @@ function openZhu2Sent(h, z){
   });
 }
 
+/* 目前勾選的重量與運費，交易明細和勾選視窗共用 */
+function packSummary(){
+  var items = getSelectedHaikuai(), raw = 0;
+  items.forEach(function(x){ raw += packWeight(x); });
+  var cw = calcChargeWeight(raw), rate = getFreightRate(ui.hkTransport, cw).rate, freight = round2(cw * rate);
+  return { count: items.length, raw: raw, cw: cw, rate: rate, freight: freight, diff: round2(freight - num(DATA.shipCredit)) };
+}
+function packSummaryHtml(){
+  var s = packSummary();
+  return '已勾選 <strong>' + s.count + '</strong> 筆' + (!s.count ? '' : '｜' + fmtDec(s.raw, 2) + 'kg→<strong>' + s.cw + 'kg</strong>' +
+    (s.rate > 0 ? '｜運費 <strong>' + fmtDec(s.freight, 1) + '</strong> RMB｜' + (s.diff > 0 ? '<span style="color:#b02a1d;font-weight:800">需補 ' + fmtDec(s.diff, 1) + '</span>' : '<span style="color:#146c43;font-weight:800">免補(剩' + fmtDec(Math.abs(s.diff), 1) + ')</span>') : ''));
+}
+function packTransportSelect(id){
+  return '<select id="' + id + '" class="btn btn-sm" aria-label="運輸方式">' + ['海快','空運','海運'].map(function(t){
+    return '<option value="' + t + '"' + (ui.hkTransport === t ? ' selected' : '') + '>' + t + '</option>';
+  }).join('') + '</select>';
+}
+function setPackSel(id, on){
+  if (on) ui.hkSelected[id] = true; else delete ui.hkSelected[id];
+  delete ui.hkBoxSel[id];
+}
+function setPackBox(h, i, on){
+  var m = {};
+  if (ui.hkSelected[h.id]) pickedBoxes(h).forEach(function(k){ m[k] = true; });
+  if (on) m[i] = true; else delete m[i];
+  if (Object.keys(m).length){ ui.hkBoxSel[h.id] = m; ui.hkSelected[h.id] = true; }
+  else setPackSel(h.id, false);
+}
+function isPhone(){ return window.matchMedia('(max-width:760px)').matches; }
+
+/* 勾選打包：整個畫面只列包裹，勾選時不重畫，關掉才更新交易明細 */
+function openPackPicker(focusId){
+  var LABEL = { pending:'未發', transit:'已發未到', received:'已到台' };
+  var all = DATA.haikuai.map(function(r, i){ return { r: r, seq: hasVal(r.seq) ? num(r.seq) : i + 1, st: getShipStatus(r) }; })
+    .sort(function(a, b){ return b.seq - a.seq; });
+  var tab = all.some(function(o){ return o.st !== 'pending' && ui.hkSelected[o.r.id]; }) ? 'all' : 'pending';
+  var q = '', limit = 100;
+
+  openModal('勾選打包', '<div class="pk-top"><input type="search" class="search" id="pkSearch" placeholder="搜尋商品、序號、運單號、註記..." aria-label="搜尋包裹"><div class="pk-tabs" id="pkTabs"></div></div><div id="pkList"></div>', function(){
+    if (!getSelectedHaikuai().length){ toast('請先勾選要運回台灣的包裹'); return; }
+    closeModal();
+    openShipDialog();
+  });
+  modalCloseFn = softRenderHaikuai;
+  $('modalSave').textContent = '產生集運訊息';
+  $('modalCancel').textContent = '勾好了';
+  $('modalFootInfo').innerHTML = '<div class="pk-foot"><div id="pkSum"></div>' + packTransportSelect('pkTransport') + '</div>';
+
+  function hit(o){
+    var r = o.r;
+    if (tab === 'pending' && o.st !== 'pending') return false;
+    if (tab === 'picked' && !ui.hkSelected[r.id]) return false;
+    if (!q) return true;
+    return [r.item, r.tracking, r.shipDate, r.note, o.seq, fmtSeq(o.seq, r.shipDate)].concat(hasBoxes(r) ? r.boxes.reduce(function(a, b){
+      return a.concat(b.t, hasVal(b.n) ? [b.n, fmtSeq(b.n, r.shipDate)] : []);
+    }, []) : []).some(function(v){ return String(v == null ? '' : v).toLowerCase().indexOf(q) > -1; });
+  }
+  function kg(w){ return num(w) > 0 ? fmtDec(w, 2) + ' kg' : '<span style="color:#a82216">重量未填</span>'; }
+  function itemHtml(o){
+    var r = o.r, on = !!ui.hkSelected[r.id], picks = on && hasBoxes(r) ? pickedBoxes(r) : [];
+    return '<div class="pk-item' + (on ? ' on' : '') + '" data-pk="' + esc(r.id) + '"><label class="pk-row"><input type="checkbox" class="chk" data-pk-sel' + (on ? ' checked' : '') + '>' +
+      '<span class="pk-main"><strong>' + esc(r.item || '—') + '</strong><br><span class="pk-sub">' + esc(fmtSeq(o.seq, r.shipDate)) + '｜' + kg(r.weight) + '｜' + fmtDec(r.qty, 1) + ' 個' +
+        (o.st === 'pending' ? '' : '｜' + LABEL[o.st]) + (hasBoxes(r) ? '｜分 ' + r.boxes.length + ' 箱' : r.tracking ? '<br>' + esc(r.tracking) : '') +
+        (r.note ? '<br>註記：' + esc(r.note) : '') + '</span></span></label>' +
+      (hasBoxes(r) ? r.boxes.map(function(b, i){
+        var s = boxState(r, b).s;
+        return '<label class="pk-row pk-box"><input type="checkbox" class="chk" data-pk-box="' + i + '"' + (picks.indexOf(i) > -1 ? ' checked' : '') + '><span class="pk-main" style="font-size:14.5px">第 ' + (i + 1) + ' 箱｜' + kg(b.w) + (s === 'pending' ? '' : '｜' + LABEL[s]) + (b.t ? '<br>' + esc(b.t) : '') + '</span></label>';
+      }).join('') : '') + '</div>';
+  }
+  function drawTabs(){
+    var wait = all.filter(function(o){ return o.st === 'pending'; }).length;
+    $('pkTabs').innerHTML = [['pending','未發 (' + wait + ')'], ['picked','已勾選 (' + getSelectedHaikuai().length + ')'], ['all','全部']].map(function(t){
+      return '<button type="button" class="cpill' + (t[0] === tab ? ' active' : '') + '" data-pk-tab="' + t[0] + '" aria-pressed="' + (t[0] === tab) + '">' + t[1] + '</button>';
+    }).join('') + '<button type="button" class="cpill" data-pk-clear>全部取消</button>';
+  }
+  function drawList(){
+    var list = all.filter(hit);
+    $('pkList').innerHTML = list.slice(0, limit).map(itemHtml).join('') +
+      (list.length > limit ? '<button type="button" class="btn" id="pkMore" style="width:100%">再顯示 100 筆（還有 ' + (list.length - limit) + ' 筆）</button>' : '') +
+      (list.length ? '' : '<div class="f-hint" style="padding:24px 0;text-align:center">沒有符合的包裹</div>');
+  }
+  function drawSum(){ $('pkSum').innerHTML = packSummaryHtml(); drawTabs(); }
+
+  $('pkTabs').addEventListener('click', function(e){
+    var b = e.target.closest('button');
+    if (!b) return;
+    if (b.hasAttribute('data-pk-clear')){ ui.hkSelected = {}; ui.hkBoxSel = {}; }
+    else { tab = b.getAttribute('data-pk-tab'); limit = 100; $('modalBody').scrollTop = 0; }
+    drawList();
+    drawSum();
+  });
+  $('pkList').addEventListener('click', function(e){
+    if (e.target.id === 'pkMore'){ limit += 100; drawList(); }
+  });
+  $('pkList').addEventListener('change', function(e){
+    var box = e.target.closest('[data-pk]'), id = box && box.getAttribute('data-pk');
+    var h = DATA.haikuai.filter(function(x){ return x.id === id; })[0];
+    if (!h) return;
+    if (e.target.hasAttribute('data-pk-box')) setPackBox(h, +e.target.getAttribute('data-pk-box'), e.target.checked);
+    else setPackSel(id, e.target.checked);
+    // 只改這一筆的勾勾，畫面不動
+    var on = !!ui.hkSelected[id], picks = on && hasBoxes(h) ? pickedBoxes(h) : [];
+    box.classList.toggle('on', on);
+    box.querySelector('[data-pk-sel]').checked = on;
+    box.querySelectorAll('[data-pk-box]').forEach(function(c){ c.checked = picks.indexOf(+c.getAttribute('data-pk-box')) > -1; });
+    drawSum();
+  });
+  $('pkTransport').addEventListener('change', function(){ ui.hkTransport = this.value; drawSum(); });
+  bindImeSearch($('pkSearch'), function(val){ q = val.trim().toLowerCase(); limit = 100; drawList(); });
+
+  if (focusId){
+    var at = all.filter(hit).map(function(o){ return o.r.id; }).indexOf(focusId);
+    if (at >= limit) limit = Math.ceil((at + 1) / 100) * 100;
+  }
+  drawList();
+  drawSum();
+  var cur = focusId && $('pkList').querySelector('[data-pk="' + CSS.escape(focusId) + '"]');
+  if (cur) cur.scrollIntoView({ block: 'center' });
+}
+
 function openShipDialog(){
   var items = getSelectedHaikuai();
   if (!items.length){ toast('請先勾選要運回台灣的包裹'); return; }
@@ -3056,14 +3199,7 @@ function renderHaikuai(){
 
   var totals = computeHaikuaiTotals(filtered.map(function(x){ return x.row; }));
   var curRates = getLastRates();
-  var selItems = getSelectedHaikuai();
-  var selCount = selItems.length;
-  var selRawW = 0;
-  selItems.forEach(function(x){ selRawW += packWeight(x); });
-  var selCW = calcChargeWeight(selRawW);
-  var selFR = getFreightRate(ui.hkTransport, selCW);
-  var selFreightRmb = round2(selCW * selFR.rate);
-  var selDiffRmb = round2(selFreightRmb - num(DATA.shipCredit));
+  var selCount = getSelectedHaikuai().length;
   var perPage = 100;
   var totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
   if (ui.hkPage > totalPages) ui.hkPage = totalPages;
@@ -3136,6 +3272,7 @@ function renderHaikuai(){
           '<button type="button" class="sum-more no-print" id="hkSumMore" aria-expanded="' + !!ui.hkSumOpen + '">' + (ui.hkSumOpen ? '收合 ▴' : '總計 ▾') + '</button>' +
           '<div' + (ui.hkSumOpen ? '' : ' hidden') + '>台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg｜<span style="color:#a82216;font-weight:700">紅=已到台</span>・<span style="color:#b56509;font-weight:700">桔=已發未到</span>・<span>黑=未發</span></div></div></div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
+          '<button type="button" class="btn btn-sm" id="btnPackPick">勾選打包</button>' +
           '<button type="button" class="btn btn-sm" id="btnOpenAlipay">支付寶代付訊息</button>' +
           '<button type="button" class="btn btn-sm" id="btnBatchWeight">批次補重量</button>' +
           '<button type="button" class="btn btn-sm" id="btnBatchDate">補發貨日</button>' +
@@ -3143,21 +3280,15 @@ function renderHaikuai(){
           '<button type="button" class="btn btn-primary btn-sm" id="btnAddHk">+ 新增交易</button>' +
         '</div>' +
       '</div>' +
-      (selCount > 0 ?
-        '<div class="batch-bar no-print">' +
-          '<div>已勾選 <strong>' + selCount + '</strong> 筆｜' + fmtDec(selRawW, 2) + 'kg→<strong>' + selCW + 'kg</strong>' +
-            (selFR.rate > 0 ? '｜運費 <strong>' + fmtDec(selFreightRmb, 1) + '</strong> RMB｜' + (selDiffRmb > 0 ? '<span style="color:#b02a1d;font-weight:800">需補 ' + fmtDec(selDiffRmb, 1) + '</span>' : '<span style="color:#146c43;font-weight:800">免補(剩' + fmtDec(Math.abs(selDiffRmb), 1) + ')</span>') : '') +
-          '</div>' +
+      // 電腦版沒勾也留著這一列，勾第一筆時表格才不會被往下推
+        '<div class="batch-bar no-print' + (selCount ? '' : ' pack-none') + '">' +
+          '<div>' + packSummaryHtml() + '</div>' +
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
-            '<select id="hkBarTransport" class="btn btn-sm">' +
-              '<option value="海快" ' + (ui.hkTransport==='海快'?'selected':'') + '>海快</option>' +
-              '<option value="空運" ' + (ui.hkTransport==='空運'?'selected':'') + '>空運</option>' +
-              '<option value="海運" ' + (ui.hkTransport==='海運'?'selected':'') + '>海運</option>' +
-            '</select>' +
+            packTransportSelect('hkBarTransport') +
             '<button type="button" class="btn btn-primary btn-sm" id="btnOpenShipDialog">產生集運訊息</button>' +
             '<button type="button" class="btn btn-sm" id="btnClearSel">取消勾選</button>' +
           '</div>' +
-        '</div>' : '') +
+        '</div>' +
       '<div class="filters no-print">' +
         '<input type="search" class="search" id="hkSearch" placeholder="搜尋商品、運單號、發貨日..." value="' + esc(ui.hkQuery) + '">' +
         pillRow('ship', shipPills, ui.hkShipFilter, 'data-shf') +
@@ -3229,9 +3360,10 @@ function renderHaikuai(){
   if ($('btnBatchWeight')) $('btnBatchWeight').addEventListener('click', openBatchWeightModal);
   if ($('btnOpenFreight')) $('btnOpenFreight').addEventListener('click', openFreightRateDialog);
   if ($('btnOpenAlipay')) $('btnOpenAlipay').addEventListener('click', openAlipayDialog);
-  if ($('hkBarTransport')) $('hkBarTransport').addEventListener('change', function(){ ui.hkTransport = this.value; renderHaikuai(); });
+  if ($('hkBarTransport')) $('hkBarTransport').addEventListener('change', function(){ ui.hkTransport = this.value; softRenderHaikuai(); });
+  $('btnPackPick').addEventListener('click', function(){ openPackPicker(); });
   if ($('btnOpenShipDialog')) $('btnOpenShipDialog').addEventListener('click', openShipDialog);
-  if ($('btnClearSel')) $('btnClearSel').addEventListener('click', function(){ ui.hkSelected = {}; ui.hkBoxSel = {}; renderHaikuai(); });
+  if ($('btnClearSel')) $('btnClearSel').addEventListener('click', function(){ ui.hkSelected = {}; ui.hkBoxSel = {}; softRenderHaikuai(); });
 
   var sEl = $('hkSearch');
   bindImeSearch(sEl, function(val, pos){
@@ -3298,10 +3430,10 @@ function renderHaikuai(){
   el.querySelectorAll('[data-hk-sel]').forEach(function(cb){
     cb.addEventListener('change', function(){
       var id = cb.getAttribute('data-hk-sel');
-      if (cb.checked) ui.hkSelected[id] = true;
-      else delete ui.hkSelected[id];
-      delete ui.hkBoxSel[id];
-      renderHaikuai();
+      setPackSel(id, cb.checked);
+      // 手機的表格太小，一勾就開大畫面接著勾
+      if (cb.checked && isPhone()) openPackPicker(id);
+      else softRenderHaikuai();
     });
   });
   el.querySelectorAll('[data-hk-z2]').forEach(function(b){
@@ -3364,13 +3496,11 @@ function renderHaikuai(){
   }
   el.querySelectorAll('[data-box-sel]').forEach(function(cb){
     cb.addEventListener('change', function(){
-      var o = boxAt(cb.getAttribute('data-box-sel')), m = {};
+      var o = boxAt(cb.getAttribute('data-box-sel'));
       if (!o.h) return;
-      if (ui.hkSelected[o.h.id]) pickedBoxes(o.h).forEach(function(i){ m[i] = true; });
-      if (cb.checked) m[o.i] = true; else delete m[o.i];
-      if (Object.keys(m).length){ ui.hkBoxSel[o.h.id] = m; ui.hkSelected[o.h.id] = true; }
-      else { delete ui.hkBoxSel[o.h.id]; delete ui.hkSelected[o.h.id]; }
-      softRenderHaikuai();
+      setPackBox(o.h, o.i, cb.checked);
+      if (cb.checked && isPhone()) openPackPicker(o.h.id);
+      else softRenderHaikuai();
     });
   });
   el.querySelectorAll('[data-box-status]').forEach(function(se){
