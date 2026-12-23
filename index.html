@@ -596,7 +596,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.77';
+var APP_VERSION = 'v4.78';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2412,6 +2412,16 @@ function ymdTime(v){
   if (s && !/^\d{8}$/.test(s)) s = normYmd(parseMD(s, '') || '');
   return /^\d{8}$/.test(s) ? new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8)).getTime() : 0;
 }
+/* 搜尋日期：打 12/5、12/05、12月5日、2026/12/5 都找那一天，打 12月 找整個月；不是日期就照文字找 */
+function dateHit(v, q){
+  var s = String(v || '').toLowerCase(), t = String(q || '').normalize('NFKC').replace(/\s+/g, '');
+  var m = t.match(/^(?:(\d{4})[\/\-.年])?(\d{1,2})(?:[\/月](\d{1,2})日?|月)$/) || t.match(/^(\d{4})[\-.](\d{1,2})[\-.](\d{1,2})$/);
+  if (!m) return s.indexOf(q) > -1;
+  var ms = ymdTime(v);
+  if (!ms) return s.indexOf(q) > -1;
+  var d = new Date(ms);
+  return (!m[1] || d.getFullYear() === +m[1]) && d.getMonth() + 1 === +m[2] && (!m[3] || d.getDate() === +m[3]);
+}
 /* 兩個日期相差 45 天內；任一邊沒填也算 */
 function nearDate(a, b){
   var x = ymdTime(a), y = ymdTime(b);
@@ -2877,8 +2887,8 @@ function openPackPicker(focusId){
     var r = o.r;
     if (tab === 'pending' && o.st !== 'pending') return false;
     if (tab === 'picked' && !ui.hkSelected[r.id]) return false;
-    if (!q) return true;
-    return [r.item, r.tracking, r.shipDate, r.note, o.seq, fmtSeq(o.seq, r.shipDate)].concat(hasBoxes(r) ? r.boxes.reduce(function(a, b){
+    if (!q || dateHit(r.shipDate, q) || (hasBoxes(r) && r.boxes.some(function(b){ return dateHit(b.d, q); }))) return true;
+    return [r.item, r.tracking, r.note, o.seq, fmtSeq(o.seq, r.shipDate)].concat(hasBoxes(r) ? r.boxes.reduce(function(a, b){
       return a.concat(b.t, hasVal(b.n) ? [b.n, fmtSeq(b.n, r.shipDate)] : []);
     }, []) : []).some(function(v){ return String(v == null ? '' : v).toLowerCase().indexOf(q) > -1; });
   }
@@ -3188,7 +3198,7 @@ function renderHaikuai(){
     if (!q) return true;
     return (r.item || '').toLowerCase().indexOf(q) > -1 ||
            (r.tracking || '').toLowerCase().indexOf(q) > -1 ||
-           (r.shipDate || '').toLowerCase().indexOf(q) > -1 ||
+           dateHit(r.shipDate, q) || (hasBoxes(r) && r.boxes.some(function(b){ return dateHit(b.d, q); })) ||
            (r.note || '').toLowerCase().indexOf(q) > -1 ||
            String(obj.seq).indexOf(q) > -1 ||
            fmtSeq(obj.seq, r.shipDate).indexOf(q) > -1 ||
@@ -4387,7 +4397,7 @@ function renderZhu2Into(body, rerender){
   var rows = order.filter(function(obj){
     return !q ||
       (obj.row.item || '').toLowerCase().indexOf(q) > -1 ||
-      (obj.row.shipDate || '').toLowerCase().indexOf(q) > -1 ||
+      dateHit(obj.row.shipDate, q) ||
       fmtMD(obj.row.shipDate).indexOf(q) > -1 ||
       (obj.row.note || '').toLowerCase().indexOf(q) > -1 ||
       (obj.src ? obj.src.text.indexOf(q) > -1 : false);
@@ -4890,7 +4900,7 @@ function renderLedger(){
     renderZhu2Into(body, renderLedger);
     return;
   } else if (ui.ledgerSub === '朱二存'){
-    var sRows = DATA.zhu2Save.filter(function(r){ return !q || (r.note||'').toLowerCase().indexOf(q)>-1 || (r.date||'').toLowerCase().indexOf(q)>-1; });
+    var sRows = DATA.zhu2Save.filter(function(r){ return !q || (r.note||'').toLowerCase().indexOf(q)>-1 || dateHit(r.date, q); });
     var sum = 0; sRows.forEach(function(r){ sum += num(r.amount); });
     var bankSum = 0; DATA.banks.forEach(function(b){ bankSum += num(b.val); });
     body.innerHTML =
@@ -4925,7 +4935,7 @@ function renderLedger(){
   } else if (ui.ledgerSub === '朱一車貸'){
     body.innerHTML = '<div class="card"><div class="card-head"><h3 class="card-title">朱一車貸（雙表原始明細）</h3></div>' + renderRawTable(DATA.carLoanRaw) + '</div>';
   } else if (ui.ledgerSub === '四結爸帳'){
-    var dRows = DATA.dadLeft.filter(function(r){ return !q || (r.item||'').toLowerCase().indexOf(q)>-1 || (r.date||'').toLowerCase().indexOf(q)>-1; });
+    var dRows = DATA.dadLeft.filter(function(r){ return !q || (r.item||'').toLowerCase().indexOf(q)>-1 || dateHit(r.date, q); });
     body.innerHTML =
       '<div class="split-grid">' +
         '<div class="card"><div class="card-head"><h3 class="card-title">四結爸帳（' + dRows.length + ' 筆）</h3><button type="button" class="btn btn-primary btn-sm no-print" id="btnAddDad">+ 新增</button></div>' +
@@ -4955,7 +4965,7 @@ function renderLedger(){
         });
     });
   } else if (ui.ledgerSub === '媽帳'){
-    var mRows = DATA.momLeft.filter(function(r){ return !q || (r.item||'').toLowerCase().indexOf(q)>-1 || (r.date||'').toLowerCase().indexOf(q)>-1; });
+    var mRows = DATA.momLeft.filter(function(r){ return !q || (r.item||'').toLowerCase().indexOf(q)>-1 || dateHit(r.date, q); });
     body.innerHTML =
       '<div class="split-grid">' +
         '<div class="card"><div class="card-head"><h3 class="card-title">媽帳（' + mRows.length + ' 筆）</h3><button type="button" class="btn btn-primary btn-sm no-print" id="btnAddMom">+ 新增</button></div>' +
