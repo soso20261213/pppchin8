@@ -165,6 +165,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 .leave-card p{margin:0 0 16px;font-size:15px;color:var(--muted)}
 .leave-card .btn{display:block;width:100%;min-height:50px;font-size:16px;margin-top:10px}
 .hk-adj{width:58px;min-height:32px;padding:3px 5px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:16px;text-align:center}
+.hk-f-date{width:84px}.hk-f-cat{width:46px}.hk-f-tracking{width:150px;text-align:left}
 .hk-adj-d{font-size:11.5px;color:#8a4f06;white-space:nowrap}
 @media print{.hk-adj{border:0;background:none;padding:0;min-height:0;font-size:inherit}}
 .z2-date{width:74px;min-height:36px;padding:4px 6px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:16px}
@@ -562,7 +563,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.58';
+var APP_VERSION = 'v4.59';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -584,6 +585,7 @@ var ui = {
   ledgerSub: '朱二存',
   ledgerQuery: '',
   z2Selected: {},
+  hkFilled: {}, // 這次在表格直接填過的格子，先維持可輸入，填錯可馬上改
   otherSub: '土地',
   addrQuery: '',
   lastCopyTsv: ''
@@ -940,10 +942,17 @@ function recalcHaikuaiRow(row){
   row.twdTotal = round2(((ship * weight) + rmb) * rate);
   row.twdUnit = qty > 0 ? round2(row.twdTotal / qty) : 0;
 }
-/* 給朱二的金額：她單獨寄回、集運重量收整數時，用「微調」欄的重量重算運費；沒填就等於交易明細金額 */
+/* 實發重量：朱二（分類 2）單獨寄回台時集運實收的總重；沒填就用原重量 */
+function realWeight(row){
+  var w = num(row.adjWeight);
+  return w > 0 && String(row.cat || '').trim() === '2' ? w : num(row.weight);
+}
+/* 照實發重量算的台幣金額，清單、總計、朱二都用這個；存檔的原金額不動，清空實發重量就會還原 */
 function billTwd(row){
-  var t = num(row.twdTotal), w = num(row.adjWeight);
-  return round2(w > 0 ? t + (w - num(row.weight)) * num(row.shipRate) * num(row.rate) : t);
+  return round2(num(row.twdTotal) + (realWeight(row) - num(row.weight)) * num(row.shipRate) * num(row.rate));
+}
+function billUnit(row){
+  return realWeight(row) === num(row.weight) ? row.twdUnit : num(row.qty) > 0 ? round2(billTwd(row) / num(row.qty)) : 0;
 }
 /* 含貨款的全額（運費＋貨款），用來認出「已付卻又被算進貨款」的金額 */
 function haikuaiFullTwd(row){
@@ -1406,9 +1415,9 @@ function buildPrettyWorkbook(){
     var st = getShipStatus(r);
     var stLabel = st === 'received' ? '已到台' : (st === 'transit' ? '已發未到' : '未發');
     sumQty += num(r.qty);
-    sumW += num(r.weight);
+    sumW += realWeight(r);
     sumRmb += num(r.rmb);
-    sumTwd += num(r.twdTotal);
+    sumTwd += billTwd(r);
     hkAoA.push([
       fmtSeq(obj.seq, r.shipDate),
       stLabel,
@@ -1418,10 +1427,10 @@ function buildPrettyWorkbook(){
       num(r.rate) > 0 ? num(r.rate) : '',
       num(r.shipRate) > 0 ? num(r.shipRate) : '',
       num(r.qty),
-      round2(r.weight),
+      round2(realWeight(r)),
       round2(r.rmb),
-      Math.round(num(r.twdTotal)),
-      round2(r.twdUnit),
+      Math.round(billTwd(r)),
+      round2(billUnit(r)),
       String(r.tracking || ''),
       r.note || '',
       r.link || ''
@@ -1590,9 +1599,9 @@ function importJson(file){
 function computeHaikuaiTotals(rows){
   var totalTwd = 0, totalQty = 0, totalWeight = 0, totalRmb = 0;
   for (var i = 0; i < rows.length; i++){
-    totalTwd += num(rows[i].twdTotal);
+    totalTwd += billTwd(rows[i]);
     totalQty += num(rows[i].qty);
-    totalWeight += num(rows[i].weight);
+    totalWeight += realWeight(rows[i]);
     totalRmb += num(rows[i].rmb);
   }
   return { count: rows.length, totalTwd: totalTwd, totalQty: totalQty, totalWeight: totalWeight, totalRmb: totalRmb };
@@ -1616,8 +1625,8 @@ function computeProductAnalysis(rows, query, cat, sortBy){
     if (!gmap[name]) gmap[name] = { item: name, count: 0, qty: 0, weight: 0, total: 0 };
     gmap[name].count += 1;
     gmap[name].qty += num(r.qty);
-    gmap[name].weight += num(r.weight);
-    gmap[name].total += num(r.twdTotal);
+    gmap[name].weight += realWeight(r);
+    gmap[name].total += billTwd(r);
   });
   var list = Object.keys(gmap).map(function(k){
     var g = gmap[k];
@@ -2036,8 +2045,8 @@ function findZhu2Overcharged(){
       if (!paid.length) continue;
       var full = 0, right = 0;
       sets[i].forEach(function(h){
-        right += num(h.twdTotal);
-        full += isPrepaidItem(h) ? haikuaiFullTwd(h) : num(h.twdTotal);
+        right += billTwd(h);
+        full += isPrepaidItem(h) ? haikuaiFullTwd(h) + billTwd(h) - num(h.twdTotal) : billTwd(h);
       });
       if (full - right >= 1 && Math.abs(exp - full) < 1){
         out.push({ row: z, from: exp, to: round2(right), paid: paid.length === sets[i].length ? true : 'part' });
@@ -2316,7 +2325,7 @@ function zhu2SrcSeqs(){
     return x ? { text: x.list.join('、'), sure: x.sure, n: x.n, here: x.here } : null;
   });
 }
-/* 填或清空微調重量；已經在朱二的那一筆，金額一起更新。回傳提示文字 */
+/* 填或清空實發重量；已經在朱二的那一筆，金額一起更新。回傳提示文字 */
 function setAdjWeight(h, w){
   // 先用原本的金額找出朱二那一筆，再改
   var m = matchZhu2(), z = m.sent[h.id];
@@ -2329,11 +2338,11 @@ function setAdjWeight(h, w){
     z.expense = twd;
     z.unitPrice = num(z.qty) > 0 ? round2(twd / num(z.qty)) : 0;
     recalcZhu2Balances(DATA);
-    msg = (w === '' ? '已取消微調' : '已微調') + '，朱二金額改為 ' + fmtInt(twd) + ' 元';
+    msg = (w === '' ? '已改回原重量' : '已照實發重量計算') + '，朱二金額改為 ' + fmtInt(twd) + ' 元';
   } else if (z){
-    msg = single ? '已記下微調，朱二那筆還沒核對，請按「2」確認' : '已記下微調，但朱二那筆是合併紀錄，金額請到朱二自行修改';
+    msg = single ? '已記下實發重量，朱二那筆還沒核對，請按「2」確認' : '已記下實發重量，但朱二那筆是合併紀錄，金額請到朱二自行修改';
   } else {
-    msg = w === '' ? '已取消微調' : '已記下微調，傳到朱二時會用 ' + fmtInt(twd) + ' 元';
+    msg = w === '' ? '已改回原重量' : '已記下實發重量，傳到朱二時會用 ' + fmtInt(twd) + ' 元';
   }
   saveData();
   return msg;
@@ -2416,7 +2425,7 @@ function openZhu2Sent(h, z){
     '<div class="sync-kv"><span>朱二明細</span><strong>' + esc(z.item) + '</strong></div>' +
     '<div class="sync-kv"><span>發貨日</span><strong>' + esc(fmtMD(z.shipDate) || '還沒填') + '</strong></div>' +
     '<div class="sync-kv"><span>朱二金額</span><strong>' + fmtInt(z.expense) + ' 元</strong></div>' +
-    (diff ? '<div class="sync-kv"><span>交易明細' + (num(h.adjWeight) > 0 ? '微調後' : '現在') + '的金額</span><strong style="color:#a82216">' + fmtInt(twd) + ' 元</strong></div>' : '') +
+    (diff ? '<div class="sync-kv"><span>交易明細' + (num(h.adjWeight) > 0 ? '照實發重量' : '現在') + '的金額</span><strong style="color:#a82216">' + fmtInt(twd) + ' 元</strong></div>' : '') +
     (tweak ? '<p>金額差一點，視為照集運重量微調過，會保留朱二的金額。</p><p><button type="button" class="btn btn-sm" id="z2UseHk">改用交易明細的 ' + fmtInt(twd) + ' 元</button></p>' : '') +
     (merged ? '<p>這是合併的舊紀錄，要修改請到朱二分頁。</p>' : (guess ? '<p>這筆舊帳沒有記下清單序號，是用品名、日期、金額對到的，請確認一下。</p><p><button type="button" class="btn btn-sm" id="z2Other">不是同一筆，另外傳到朱二</button></p>' : '') +
       '<p><button type="button" class="btn btn-sm btn-warn" id="z2Undo">傳錯了，從朱二刪除這筆</button></p>'),
@@ -2607,6 +2616,59 @@ function openShipDialog(){
   refreshPreview();
 }
 
+/* 在表格直接填一格。回傳 { msg } 或 { err: true, msg } */
+function fillHaikuai(h, field, raw){
+  var name = '「' + (h.item || '') + '」';
+  if (field === 'shipDate'){
+    var d = parseMD(raw, h.shipDate);
+    if (d === null) return { err: true, msg: '日期請填月/日，例如 12/21' };
+    h.shipDate = d;
+    if (!d || getShipStatus(h) === 'pending' || !h.shipStatus){
+      h.shipStatus = d ? 'transit' : 'pending';
+      h.shipped = !!d;
+    }
+    return { msg: d ? name + '發貨日 ' + fmtMD(d) + '，狀態是「' + (getShipStatus(h) === 'received' ? '已到台' : '已發未到') + '」' : name + '已改回未發' };
+  }
+  if (field === 'cat' || field === 'tracking'){
+    h[field] = raw;
+    return { msg: field === 'cat' && raw === '2' ? '已存分類 2，要記到朱二請按類別鍵「2」' : name + '已自動儲存' };
+  }
+  var v = raw === '' ? 0 : Number(raw.replace(/,/g, '').replace(/\s*(kg|公斤|元)$/i, ''));
+  if (!(v >= 0 && isFinite(v))) return { err: true, msg: '請填數字' };
+  h[field] = v;
+  if (field === 'qty') h.twdUnit = v > 0 ? round2(num(h.twdTotal) / v) : 0;
+  else recalcHaikuaiRow(h);
+  return { msg: name + '已自動儲存，台幣 ' + fmtInt(billTwd(h)) + ' 元' };
+}
+/* 填完一格後重畫：等手指或滑鼠放開才畫，並回到正在輸入的那一格，連續填不會中斷 */
+var pointerHeld = false, softTimer = 0;
+document.addEventListener('pointerdown', function(){ pointerHeld = true; }, true);
+['pointerup','pointercancel'].forEach(function(t){ window.addEventListener(t, function(){ pointerHeld = false; }, true); });
+function softRenderHaikuai(){
+  clearTimeout(softTimer);
+  softTimer = setTimeout(function(){
+    if (pointerHeld){ softRenderHaikuai(); return; }
+    var box = $('view-haikuai'), wrap = box.querySelector('.tbl-wrap');
+    if (!wrap) return;
+    var top = wrap.scrollTop, left = wrap.scrollLeft, act = document.activeElement, sel = '', val = '';
+    ['data-hk-fill','data-hk-adj'].forEach(function(a){
+      if (act && box.contains(act) && act.hasAttribute(a)){ sel = '[' + a + '="' + CSS.escape(act.getAttribute(a)) + '"]'; val = act.value; }
+    });
+    renderHaikuai();
+    wrap = box.querySelector('.tbl-wrap');
+    if (wrap){ wrap.scrollTop = top; wrap.scrollLeft = left; }
+    var next = sel && box.querySelector(sel);
+    if (next){
+      next.focus({ preventScroll: true });
+      if (next.value !== val){
+        // 重畫前已打了字：保留，離開時補觸發存檔
+        next.value = val;
+        next.addEventListener('blur', function(){ if (next.isConnected) next.dispatchEvent(new Event('change')); }, { once: true });
+      }
+    }
+  }, 60);
+}
+
 function renderHaikuai(){
   var el = $('view-haikuai');
   if (!DATA.hasData && !DATA.haikuai.length){
@@ -2679,13 +2741,24 @@ function renderHaikuai(){
     }).join('') + '</div>';
   }
 
-  // 微調欄：分類 2 才有。下面的小字是朱二金額和交易明細的差額
+  // 還沒填的欄位直接給輸入格，填好離開就自動存
+  function fillCell(r, field, empty, text){
+    var key = r.id + '|' + field;
+    if (!empty && !ui.hkFilled[key]) return text;
+    var tip = { shipDate:'發貨日，月/日', cat:'分類', qty:'數量', weight:'重量，公斤', rmb:'人民幣總價', tracking:'運單號' }[field];
+    var val = field === 'shipDate' ? fmtMD(r.shipDate) : field === 'tracking' ? (noTrack(r) ? '' : r.tracking) : field === 'cat' ? (r.cat || '') : (num(r[field]) || '');
+    return '<input class="hk-adj hk-f-' + (field === 'shipDate' ? 'date' : field) + '" autocomplete="off"' + (/qty|weight|rmb/.test(field) ? ' inputmode="decimal"' : '') +
+      (field === 'shipDate' ? ' placeholder="月/日"' : '') + ' data-hk-fill="' + esc(key) + '" value="' + esc(val) + '" aria-label="' + tip + '">';
+  }
+  function noTrack(r){ return !String(r.tracking || '').replace(/[-–—\s]/g, ''); }
+
+  // 實發重量：分類 2 才有。下面的小字是朱二金額和交易明細的差額
   var z2Count = new Map();
   Object.keys(z2Sent).forEach(function(id){ z2Count.set(z2Sent[id], (z2Count.get(z2Sent[id]) || 0) + 1); });
   function adjCell(r){
     if (String(r.cat || '').trim() !== '2') return '';
     var z = z2Sent[r.id], d = Math.round((z && z2Count.get(z) === 1 ? num(z.expense) : z ? num(r.twdTotal) : billTwd(r)) - num(r.twdTotal));
-    return '<input class="hk-adj" inputmode="decimal" autocomplete="off" data-hk-adj="' + esc(r.id) + '" value="' + (num(r.adjWeight) > 0 ? esc(r.adjWeight) : '') + '" aria-label="微調重量，公斤">' +
+    return '<input class="hk-adj" inputmode="decimal" autocomplete="off" data-hk-adj="' + esc(r.id) + '" value="' + (num(r.adjWeight) > 0 ? esc(r.adjWeight) : '') + '" aria-label="實發重量，公斤">' +
       (d ? '<div class="hk-adj-d">' + (d > 0 ? '+' : '') + fmtInt(d) + '元</div>' : '');
   }
 
@@ -2725,7 +2798,7 @@ function renderHaikuai(){
         '<th class="ctr">序號</th>' +
         '<th class="ctr no-print" title="勾選打包回台">打包</th>' +
         '<th class="ctr no-print" title="切換狀態：未發 / 已發未到 / 已到台">狀態</th>' +
-        '<th>發貨日</th><th>商品</th><th class="ctr">分類</th><th class="num">匯率</th><th class="num">數量</th><th class="num">重(kg)</th><th class="ctr" title="朱二單獨寄回台、集運重量收整數時才填；留空就不微調">微調(kg)</th><th class="num">RMB單價</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print ops-sticky">操作</th>' +
+        '<th>發貨日</th><th>商品</th><th class="ctr">分類</th><th class="num">匯率</th><th class="num">數量</th><th class="num">重(kg)</th><th class="ctr" title="朱二單獨寄回台時，填集運實際收的總重，例如 104.8 收 105 就填 105；留空就照原重量算">實發重量</th><th class="num">RMB單價</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print ops-sticky">操作</th>' +
       '</tr></thead><tbody>' +
       pageRows.map(function(obj){
         var r = obj.row;
@@ -2741,23 +2814,23 @@ function renderHaikuai(){
             '<option value="transit" ' + (st==='transit'?'selected':'') + '>已發未到</option>' +
             '<option value="received" ' + (st==='received'?'selected':'') + '>已到台</option>' +
           '</select></td>' +
-          '<td style="white-space:nowrap">' + esc(dateLabel) + '</td>' +
+          '<td style="white-space:nowrap">' + fillCell(r, 'shipDate', !r.shipDate && st !== 'received', esc(dateLabel)) + '</td>' +
           '<td><strong>' + esc(r.item || '—') + '</strong>' +
             (extractLink(r.link) ? '<a class="link-chip" href="' + esc(extractLink(r.link)) + '" target="_blank" rel="noopener noreferrer" title="開啟商品頁" aria-label="開啟商品頁">連結</a>' : '') +
             (isPrepaidItem(r) ? '<br><span class="prepaid-chip" title="朱二已付貨款，此處僅計運費">已付貨款・僅運費</span>' : '') +
             (r.note ? (isPrepaidItem(r) ? '' : '<br>') + '<button type="button" class="note-chip" data-hk-note="' + esc(r.id) + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') +
           '</td>' +
           '<td class="ctr">' + (String(r.cat || '').trim() === '2' ? '<button type="button" class="tag tag-cat2' + (z2Sent[r.id] ? ' sent' : num(r.weight) > 0 ? '' : ' noweight') + '" data-hk-z2="' + esc(r.id) + '" title="' + (z2Sent[r.id] ? (z2Match.sure[r.id] || z2Match.auto[r.id] || isAutoSeq(r) ? '已在朱二，點開查看' : '朱二有相同的紀錄，點開核對') : num(r.weight) > 0 ? '點一下傳到朱二' : '先填重量才能傳到朱二') + '" aria-label="' + (z2Sent[r.id] ? '分類 2，已在朱二' : num(r.weight) > 0 ? '分類 2，傳到朱二' : '分類 2，還沒填重量，不能傳到朱二') + '">2' + (z2Sent[r.id] && !z2Match.sure[r.id] && !z2Match.auto[r.id] && st !== 'received' && !isAutoSeq(r) ? '?' : '') + '</button>'
-            : String(r.cat || '').trim() ? '<span class="tag">' + esc(r.cat) + '</span>' : '') + '</td>' +
+            : fillCell(r, 'cat', !String(r.cat || '').trim() && st !== 'received', String(r.cat || '').trim() ? '<span class="tag">' + esc(r.cat) + '</span>' : '')) + '</td>' +
           '<td class="num">' + (num(r.rate) > 0 ? fmtDec(r.rate, 2) : '—') + '</td>' +
-          '<td class="num">' + fmtDec(r.qty, 1) + '</td>' +
-          '<td class="num">' + fmtDec(r.weight, 2) + '</td>' +
+          '<td class="num">' + fillCell(r, 'qty', !(num(r.qty) > 0), fmtDec(r.qty, 1)) + '</td>' +
+          '<td class="num">' + fillCell(r, 'weight', !(num(r.weight) > 0), fmtDec(r.weight, 2)) + '</td>' +
           '<td class="ctr">' + adjCell(r) + '</td>' +
           '<td class="num">' + (num(r.qty) > 0 && num(r.rmb) > 0 ? fmtDec(num(r.rmb) / num(r.qty), 3) : '—') + '</td>' +
-          '<td class="num">' + fmtDec(r.rmb, 2) + '</td>' +
-          '<td class="num"><strong>' + fmtInt(r.twdTotal) + '</strong></td>' +
-          '<td class="num">' + fmtDec(r.twdUnit, 1) + '</td>' +
-          '<td class="mono">' + esc(r.tracking || '—') + '</td>' +
+          '<td class="num">' + fillCell(r, 'rmb', !(num(r.rmb) > 0), fmtDec(r.rmb, 2)) + '</td>' +
+          '<td class="num"><strong>' + fmtInt(billTwd(r)) + '</strong></td>' +
+          '<td class="num">' + fmtDec(billUnit(r), 1) + '</td>' +
+          '<td class="mono">' + fillCell(r, 'tracking', noTrack(r) && st !== 'received', esc(r.tracking || '—')) + '</td>' +
           '<td class="ctr no-print ops-sticky" style="white-space:nowrap">' +
             '<button type="button" class="btn btn-sm" data-hk-edit="' + esc(r.id) + '">改</button> ' +
             '<button type="button" class="btn btn-sm btn-warn" data-hk-del="' + esc(r.id) + '">刪</button>' +
@@ -2800,12 +2873,30 @@ function renderHaikuai(){
       var h = DATA.haikuai.filter(function(x){ return x.id === inp.getAttribute('data-hk-adj'); })[0];
       if (!h) return;
       var raw = inp.value.trim().replace(/\s*(kg|公斤)$/i, ''), w = Number(raw);
-      if (raw && !(w > 0 && w < 1000)){ inp.value = num(h.adjWeight) > 0 ? h.adjWeight : ''; toast('微調請填集運收的重量，例如 1；不微調就留空'); return; }
-      var wrap = inp.closest('.tbl-wrap'), top = wrap.scrollTop, left = wrap.scrollLeft;
+      if (raw && !(w > 0 && w < 1000)){ inp.value = num(h.adjWeight) > 0 ? h.adjWeight : ''; toast('實發重量請填集運收的公斤數，例如 105；一起寄就留空'); return; }
+      // 和原重量差太多，多半是填成「加多少」或打錯
+      if (raw && Math.abs(w - num(h.weight)) >= 2){
+        var gap = Math.round((w - num(h.weight)) * num(h.shipRate) * num(h.rate));
+        if (!confirm('原重量 ' + num(h.weight) + ' kg，實發重量填 ' + w + ' kg，朱二會' + (gap < 0 ? '少' : '多') + '算 ' + fmtInt(Math.abs(gap)) + ' 元。\n\n這欄要填總重，確定是 ' + w + ' kg 嗎？')){ inp.value = num(h.adjWeight) > 0 ? h.adjWeight : ''; return; }
+      }
       toast(setAdjWeight(h, raw ? round2(w) : ''));
-      renderHaikuai();
-      wrap = document.querySelector('#view-haikuai .tbl-wrap');
-      if (wrap){ wrap.scrollTop = top; wrap.scrollLeft = left; }
+      softRenderHaikuai();
+    });
+  });
+  el.querySelectorAll('[data-hk-fill]').forEach(function(inp){
+    inp.addEventListener('keydown', function(e){ if (e.key === 'Enter') inp.blur(); });
+    inp.addEventListener('change', function(){
+      var key = inp.getAttribute('data-hk-fill'), cut = key.lastIndexOf('|'), field = key.slice(cut + 1);
+      var h = DATA.haikuai.filter(function(x){ return x.id === key.slice(0, cut); })[0];
+      if (!h) return;
+      var res = fillHaikuai(h, field, inp.value.trim());
+      toast(res.msg);
+      if (res.err){ inp.value = field === 'shipDate' ? fmtMD(h.shipDate) : /qty|weight|rmb/.test(field) ? (num(h[field]) || '') : (h[field] || ''); return; }
+      ui.hkFilled[key] = true;
+      DATA.updatedAt = nowStamp();
+      saveData();
+      updateHeaderStatus();
+      softRenderHaikuai();
     });
   });
   el.querySelectorAll('[data-pill-open]').forEach(function(b){
@@ -4261,7 +4352,7 @@ function summarizeSyncData(d){
   var hk = Array.isArray(d && d.haikuai) ? d.haikuai : [];
   var z2 = Array.isArray(d && d.zhu2) ? d.zhu2 : [];
   var twd = 0;
-  hk.forEach(function(r){ twd += num(r && r.twdTotal); });
+  hk.forEach(function(r){ if (r) twd += billTwd(r); });
   return {
     hasData: !!(d && d.hasData && (hk.length || z2.length || (d.dad && d.dad.length) || (d.mom && d.mom.length))),
     syncTs: num(d && d.syncTs),
