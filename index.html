@@ -596,7 +596,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.76';
+var APP_VERSION = 'v4.77';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -3244,10 +3244,10 @@ function renderHaikuai(){
     return boxShares(r.boxes, r.qty, r.rmb).map(function(b, i){
       var x = boxState(r, r.boxes[i]), at = esc(r.id) + '|' + i, picked = on.indexOf(i) > -1;
       return '<tr class="box-row ' + (picked ? 'row-selected' : x.s === 'received' ? 'row-shipped' : x.s === 'transit' ? 'row-transit' : '') + '"><td class="ctr mono" style="white-space:nowrap">' + (hasVal(b.n) ? esc(fmtSeq(b.n, x.d || r.shipDate)) : '└ ' + (i + 1)) + '</td>' +
-        '<td class="ctr no-print"><input type="checkbox" class="chk" data-box-sel="' + at + '"' + (picked ? ' checked' : '') + ' aria-label="勾選打包第 ' + (i + 1) + ' 箱"></td>' +
         '<td class="ctr no-print"><select class="st-sel st-' + x.s + '" data-box-status="' + at + '" aria-label="第 ' + (i + 1) + ' 箱狀態">' +
           [['pending','未發'],['transit','已發未到'],['received','已到台']].map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === x.s ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td>' +
         '<td style="white-space:nowrap">' + esc(x.d || '—') + '</td>' +
+        '<td class="ctr no-print"><input type="checkbox" class="chk" data-box-sel="' + at + '"' + (picked ? ' checked' : '') + ' aria-label="勾選打包第 ' + (i + 1) + ' 箱"></td>' +
         '<td>└ 第 ' + (i + 1) + ' 箱' + (b.t ? '　<span class="mono">' + esc(b.t) + '</span>' : '') + '</td><td></td><td></td>' +
         '<td class="num">' + fmtDec(b.q, 1) + '</td><td class="num">' + (b.w > 0 ? fmtDec(b.w, 2) : '<span style="color:#a82216">未填</span>') + '</td><td></td><td></td>' +
         '<td class="num">' + fmtDec(b.rmb, 2) + '</td><td></td><td></td><td class="mono">' + esc(b.t || '—') + '</td><td class="no-print ops-sticky"></td></tr>';
@@ -3296,9 +3296,8 @@ function renderHaikuai(){
       '</div>' +
       '<div class="tbl-wrap"><table><thead><tr>' +
         '<th class="ctr">序號</th>' +
-        '<th class="ctr no-print" title="勾選打包回台">打包</th>' +
         '<th class="ctr no-print" title="切換狀態：未發 / 已發未到 / 已到台">狀態</th>' +
-        '<th>發貨日</th><th>商品</th><th class="ctr">分類</th><th class="num">匯率</th><th class="num">數量</th><th class="num">重(kg)</th><th class="ctr" title="朱二單獨寄回台時，填集運實際收的總重，例如 104.8 收 105 就填 105；留空就照原重量算">實發重量</th><th class="num">RMB單價</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print ops-sticky">操作</th>' +
+        '<th>發貨日</th><th class="ctr no-print" title="勾選打包回台">打包</th><th>商品</th><th class="ctr">分類</th><th class="num">匯率</th><th class="num">數量</th><th class="num">重(kg)</th><th class="ctr" title="朱二單獨寄回台時，填集運實際收的總重，例如 104.8 收 105 就填 105；留空就照原重量算">實發重量</th><th class="num">RMB單價</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print ops-sticky">操作</th>' +
       '</tr></thead><tbody>' +
       pageRows.map(function(obj){
         var r = obj.row;
@@ -3310,13 +3309,13 @@ function renderHaikuai(){
         var bxSent = bxd ? r.boxes.filter(function(b){ return boxState(r, b).s !== 'pending'; }).length : 0, bxPart = bxSent > 0 && bxSent < r.boxes.length;
         return '<tr class="' + cls + '">' +
           '<td class="ctr mono" style="color:var(--muted)">' + esc(fmtSeq(obj.seq, r.shipDate)) + '</td>' +
-          '<td class="ctr no-print"><input type="checkbox" class="chk" data-hk-sel="' + esc(r.id) + '" ' + (sel?'checked':'') + ' aria-label="勾選打包"></td>' +
           '<td class="ctr no-print"><select class="st-sel st-' + st + '" data-hk-status="' + esc(r.id) + '">' +
             '<option value="pending" ' + (st==='pending'?'selected':'') + '>未發</option>' +
             '<option value="transit" ' + (st==='transit'?'selected':'') + '>已發未到</option>' +
             '<option value="received" ' + (st==='received'?'selected':'') + '>已到台</option>' +
           '</select></td>' +
           '<td style="white-space:nowrap">' + (bxPart ? '已發 ' + bxSent + '/' + r.boxes.length + ' 箱' : fillCell(r, 'shipDate', !r.shipDate && st !== 'received', esc(dateLabel))) + '</td>' +
+          '<td class="ctr no-print"><input type="checkbox" class="chk" data-hk-sel="' + esc(r.id) + '" ' + (sel?'checked':'') + ' aria-label="勾選打包"></td>' +
           '<td><strong>' + esc(r.item || '—') + '</strong>' +
             (extractLink(r.link) ? '<a class="link-chip" href="' + esc(extractLink(r.link)) + '" target="_blank" rel="noopener noreferrer" title="開啟商品頁" aria-label="開啟商品頁">連結</a>' : '') +
             (isPrepaidItem(r) ? '<br><span class="prepaid-chip" title="朱二已付貨款，此處僅計運費">已付貨款・僅運費</span>' : '') +
