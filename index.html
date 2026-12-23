@@ -86,6 +86,7 @@ a{color:var(--accent)}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .card-title{margin:0;font-size:15.5px;font-weight:800;display:flex;align-items:center;gap:8px}
 .card-sub{font-size:12px;color:var(--muted)}
+.sum-more{margin-left:8px;padding:4px 10px;border:1px solid var(--border);border-radius:999px;background:#fff;color:inherit;font:inherit;font-weight:700;cursor:pointer}
 
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
 .kpi{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow)}
@@ -579,7 +580,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.72';
+var APP_VERSION = 'v4.73';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -601,7 +602,7 @@ var ui = {
   ledgerSub: '朱二存',
   ledgerQuery: '',
   z2Selected: {},
-  hkFilled: {}, hkBoxShut: {}, hkBoxSel: {}, // 這次在表格直接填過的格子，先維持可輸入，填錯可馬上改
+  hkFilled: {}, hkBoxShut: {}, hkBoxSel: {}, hkSumOpen: false, // 這次在表格直接填過的格子，先維持可輸入，填錯可馬上改
   otherSub: '土地',
   addrQuery: '',
   lastCopyTsv: ''
@@ -3068,7 +3069,9 @@ function renderHaikuai(){
     '<div class="card">' +
       '<div class="card-head">' +
         '<div><h3 class="card-title">交易明細（共 ' + fmtInt(filtered.length) + ' 筆）</h3>' +
-        '<div class="card-sub">目前匯率：<strong>' + fmtDec(curRates.rate, 2) + '</strong>｜運台：<strong>' + fmtDec(curRates.shipRate, 2) + '</strong>｜台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg｜<span style="color:#a82216;font-weight:700">紅=已到台</span>・<span style="color:#b56509;font-weight:700">桔=已發未到</span>・<span>黑=未發</span></div></div>' +
+        '<div class="card-sub">目前匯率：<strong>' + fmtDec(curRates.rate, 2) + '</strong>｜運台：<strong>' + fmtDec(curRates.shipRate, 2) + '</strong>' +
+          '<button type="button" class="sum-more no-print" id="hkSumMore" aria-expanded="' + !!ui.hkSumOpen + '">' + (ui.hkSumOpen ? '收合 ▴' : '總計 ▾') + '</button>' +
+          '<div' + (ui.hkSumOpen ? '' : ' hidden') + '>台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg｜<span style="color:#a82216;font-weight:700">紅=已到台</span>・<span style="color:#b56509;font-weight:700">桔=已發未到</span>・<span>黑=未發</span></div></div></div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
           '<button type="button" class="btn btn-sm" id="btnOpenAlipay">支付寶代付訊息</button>' +
           '<button type="button" class="btn btn-sm" id="btnBatchWeight">批次補重量</button>' +
@@ -3157,6 +3160,7 @@ function renderHaikuai(){
   el.innerHTML = html;
   el.querySelectorAll('.pill-row').forEach(function(p, i){ p.scrollLeft = pillLeft[i] || 0; });
 
+  $('hkSumMore').addEventListener('click', function(){ ui.hkSumOpen = !ui.hkSumOpen; softRenderHaikuai(); });
   $('btnAddHk').addEventListener('click', function(){ openHaikuaiModal(null); });
   if ($('btnBatchDate')) $('btnBatchDate').addEventListener('click', openBatchDateModal);
   if ($('btnBatchWeight')) $('btnBatchWeight').addEventListener('click', openBatchWeightModal);
