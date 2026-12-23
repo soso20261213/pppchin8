@@ -571,7 +571,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.63';
+var APP_VERSION = 'v4.64';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -741,6 +741,7 @@ function saveData(opts){
       DATA.syncDevice = (sc && sc.deviceName ? String(sc.deviceName).trim() : '') || DATA.syncDevice || '未命名電腦';
     } catch(e){}
   }
+  syncZhu2FromHk();
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(DATA));
   } catch(e){
@@ -749,28 +750,6 @@ function saveData(opts){
 }
 function cleanProductName(s){
   return String(s || '').replace(/[（(][^）)]*[）)]/g, '').trim().toLowerCase();
-}
-function syncZhu2NotesFromHaikuai(d){
-  if (!d || !Array.isArray(d.haikuai) || !Array.isArray(d.zhu2)) return 0;
-  var noted = d.haikuai.filter(function(h){ return h && String(h.note || '').trim() && String(h.item || '').trim(); });
-  if (!noted.length) return 0;
-  var updated = 0;
-  d.zhu2.forEach(function(z){
-    if (!z || String(z.note || '').trim()) return;
-    var zi = String(z.item || '').trim();
-    var zc = cleanProductName(zi);
-    if (!zc) return;
-    var hit = noted.find(function(h){
-      var hc = cleanProductName(h.item);
-      if (!hc) return false;
-      return hc === zc || (zc.length >= 3 && hc.indexOf(zc) > -1) || (hc.length >= 3 && zc.indexOf(hc) > -1);
-    });
-    if (hit){
-      z.note = hit.note;
-      updated++;
-    }
-  });
-  return updated;
 }
 
 /* 朱二照加入順序，由舊到新 */
@@ -826,8 +805,8 @@ function loadData(){
     if (parsed && typeof parsed === 'object'){
       DATA = Object.assign(emptyData(), parsed);
       fixPrepaidHaikuai(DATA);
-      syncZhu2NotesFromHaikuai(DATA);
       recalcZhu2Balances(DATA);
+      syncZhu2FromHk();
     }
   } catch(e){}
 }
@@ -1263,7 +1242,6 @@ function parseWorkbook(wb, filename, extras){
 
   fixPrepaidHaikuai(next);
   carryZhu2Meta(DATA.zhu2, next.zhu2, DATA.haikuai, next.haikuai);
-  syncZhu2NotesFromHaikuai(next);
   next.hasData = true;
   DATA = next;
   saveData();
@@ -2291,6 +2269,46 @@ function matchZhu2(){
   });
   return { sent: sent, sure: sure, auto: auto, dups: dups };
 }
+/* Excel「海快」的 R 欄除了註記也放小計金額：純數字的不是註記，不帶到朱二 */
+function realNote(v){
+  var t = String(v || '').trim();
+  return /^-?[\d,]+(?:\.\d+)?$/.test(t) ? '' : t;
+}
+/* 朱二的註記空白時，帶入同一筆交易的註記。
+   朱二的日期自動帶交易明細的發貨日。autoDate 記下自動帶的日期：和現在的日期一樣才算自動，
+   會跟著交易明細改；使用者自己改過就不一樣，不再動它 */
+function syncZhu2FromHk(){
+  function isAuto(z){ return !!z.autoDate && z.autoDate === z.shipDate; }
+  var open = DATA.zhu2.filter(function(z){ return !String(z.shipDate || '').trim() || isAuto(z); });
+  // 先當作沒填再比對，免得舊的自動日期影響配對
+  var old = open.map(function(z){ var d = isAuto(z) ? z.shipDate : ''; z.shipDate = ''; return d; });
+  var m = matchZhu2(), by = new Map(), notes = new Map();
+  function plain(t){ return cleanProductName(t).replace(/\s+/g, ''); }
+  DATA.haikuai.forEach(function(h){
+    var z = m.sent[h.id];
+    if (!z) return;
+    if (!m.sure[h.id]){
+      // 推測的配對：畫面上標「?」的、品名對不起來的都不帶
+      var a = plain(z.item), b = plain(h.item);
+      if ((!m.auto[h.id] && !isAutoSeq(h)) || !a || !b || (a.indexOf(b) < 0 && b.indexOf(a) < 0)) return;
+    }
+    if (!by.has(z)) by.set(z, []);
+    if (!notes.has(z) && realNote(h.note)) notes.set(z, realNote(h.note));
+    by.get(z).push(/^\d{8}$/.test(normYmd(h.shipDate)) ? parseMD(formatExcelDate(h.shipDate)) || '' : '');
+  });
+  open.forEach(function(z, i){
+    var l = by.get(z), d = old[i];
+    // 合併成一筆的，每件發貨日都相同才帶
+    if (l) d = l.every(function(x){ return x === l[0]; }) ? l[0] : '';
+    z.shipDate = d;
+    if (d) z.autoDate = d; else delete z.autoDate;
+  });
+  DATA.zhu2.forEach(function(z){
+    // 以前被誤帶進來的小計（小數很多位的純數字）清掉
+    if (/^-?[\d,]+\.\d{3,}$/.test(String(z.note || '').trim())) z.note = '';
+    if (!String(z.note || '').trim() && notes.has(z)) z.note = notes.get(z);
+  });
+}
 function hkSeqNo(h){
   return hasVal(h.seq) ? num(h.seq) : DATA.haikuai.indexOf(h) + 1;
 }
@@ -2378,10 +2396,10 @@ function sendToZhu2(h, force){
   if (warn && !confirm(warn + '\n\n要重新傳一次嗎？')) return;
   var maxZSeq = DATA.zhu2.reduce(function(mx, z, i){ return Math.max(mx, hasVal(z.seq) ? num(z.seq) : (i + 1)); }, 0);
   DATA.zhu2.push({
-    seq: maxZSeq + 1, item: name, shipDate: date, qty: qty > 0 ? qty : '', income: 0, expense: twd,
+    seq: maxZSeq + 1, item: name, shipDate: date, autoDate: date, qty: qty > 0 ? qty : '', income: 0, expense: twd,
     unitPrice: qty > 0 ? round2(twd / qty) : 0, balance: 0,
     tracking: zhu2TrackKey(h.tracking) ? String(h.tracking).trim() : '',
-    prepaid: isPrepaidItem(h), srcIds: [h.id], note: String(h.note || '').trim()
+    prepaid: isPrepaidItem(h), srcIds: [h.id], note: realNote(h.note)
   });
   h.z2Synced = true;
   recalcZhu2Balances(DATA);
@@ -3133,7 +3151,7 @@ function openBatchDateModal(){
       '<textarea id="bdRaw" class="msg-box" style="min-height:150px" placeholder="2026年1月1日 (星期四)&#10;773398525081949車用寵物墊83.9元1件3.48kg&#10;…"></textarea></div>' +
     '<div class="field" id="bdDateBox" style="margin-bottom:8px;display:none"><label>這段文字沒有日期，請填發貨日</label><input id="bdDate" placeholder="月/日，例如 1/5"></div>' +
     '<div id="bdOut" style="font-size:13.5px">只會填發貨日，不會改金額和重量。</div>', function(){
-    var dates = matchZhu2().sent, n = 0, z2 = 0, bad = false;
+    var n = 0, bad = false;
     var picked = res.hits.filter(function(x, i){
       var cb = document.querySelector('[data-bd="' + i + '"]');
       if (!cb || !cb.checked) return false;
@@ -3141,29 +3159,19 @@ function openBatchDateModal(){
       if (!x.to) bad = true;
       return true;
     });
+    if (!picked.length){ toast('沒有要填的發貨日'); return; }
     if (bad){ toast('請先填發貨日，例如 1/5'); $('bdDate').focus(); return; }
     picked.forEach(function(x){
       fillHaikuai(x.h, 'shipDate', x.to);
       n++;
     });
-    // 交易明細早就有同一天日期的，朱二可能還空著，也一起補
-    picked.concat(res.hits.filter(function(x){
-      x.to = x.date || manual();
-      return picked.indexOf(x) < 0 && x.to && normYmd(x.h.shipDate) === normYmd(x.to);
-    })).forEach(function(x){
-      // 朱二同一筆也補上；品名對不起來的不碰
-      var z = dates[x.h.id], a = z && plain(z.item), b = plain(x.h.item);
-      if (z && !String(z.shipDate || '').trim() && a && b && (a.indexOf(b) > -1 || b.indexOf(a) > -1)){ z.shipDate = x.to; z2++; }
-    });
-    if (!n && !z2){ toast('沒有要填的發貨日'); return; }
     DATA.updatedAt = nowStamp();
     saveData();
     closeModal();
     renderAll();
-    toast('已填 ' + n + ' 筆發貨日' + (z2 ? '，朱二也補上 ' + z2 + ' 筆' : ''));
+    toast('已填 ' + n + ' 筆發貨日，朱二同一筆會自動帶入');
   });
   $('modalSave').textContent = '填上發貨日';
-  function plain(t){ return cleanProductName(t).replace(/[（(][^（()）]*[)）]/g, '').replace(/\s+/g, ''); }
   function manual(){
     var m = $('bdDate').value.trim().match(/^(?:(\d{4})\s*[年\/.\-]\s*)?(\d{1,2})\s*[月\/.\-]\s*(\d{1,2})\s*日?$/);
     return m && shipLogDate(m[1], m[2], m[3]) || '';
@@ -3654,8 +3662,8 @@ function renderZhu2Into(body, rerender){
       if (nd === null){ inp.value = fmtMD(r.shipDate); toast('日期請填月/日，例如 12/21'); return; }
       r.shipDate = nd;
       saveData();
-      inp.value = fmtMD(nd);
-      toast(nd ? '日期已改為 ' + nd : '已清空日期');
+      inp.value = fmtMD(r.shipDate);
+      toast(nd ? '日期已改為 ' + nd : r.shipDate ? '已改回交易明細的發貨日 ' + fmtMD(r.shipDate) : '已清空日期');
     });
   });
   if ($('btnZ2FixPaid')) $('btnZ2FixPaid').addEventListener('click', function(){
@@ -3907,6 +3915,12 @@ function renderZhu2Into(body, rerender){
     var isEd = !!editRec;
     var cur = editRec || { item:'', qty:'', income:'', expense:'', shipDate: todayISO().replace(/-/g,'/') };
     var src = isEd ? zhu2SrcSeqs()[DATA.zhu2.indexOf(editRec)] : null, srcOld = src && src.sure && !src.dup ? src.text : '';
+    // 有序號、交易明細也有發貨日，卻因品名不同沒帶過來：讓使用者確認是不是同一筆
+    var confirmSrc = false, askHk = null;
+    if (srcOld && !String(editRec.shipDate || '').trim() && !(editRec.srcIds || []).length){
+      var sentNow = matchZhu2().sent;
+      askHk = DATA.haikuai.filter(function(h){ return sentNow[h.id] === editRec && ymdTime(h.shipDate); })[0] || null;
+    }
     openModal(isEd ? '編輯朱二紀錄' : '新增朱二紀錄',
       '<div class="form-grid cols4">' +
         '<div class="field full w2">' + fLabel('明細', 'A', true) + '<input id="mZ2Item" value="' + esc(cur.item) + '"></div>' +
@@ -3915,7 +3929,8 @@ function renderZhu2Into(body, rerender){
         '<div class="field w2">' + fLabel('入帳', 'C') + '<input id="mZ2In" type="number" step="1" value="' + esc(cur.income || '') + '"></div>' +
         '<div class="field w2">' + fLabel('台幣支出', 'D') + '<input id="mZ2Out" type="number" step="1" value="' + esc(cur.expense || '') + '"></div>' +
         '<div class="field full w4"><label>清單序號<span class="col">就是交易明細的序號，多筆用頓號隔開</span></label><input id="mZ2Src" inputmode="numeric" autocomplete="off" placeholder="例如 20261535，別的費用或入金留空" value="' + esc(srcOld) + '">' +
-          (src && !src.sure ? '<div style="margin-top:6px;font-size:14px;color:#8a4f06">系統推測是 ' + esc(src.text) + '，還沒確認。<button type="button" class="btn btn-sm" id="mZ2SrcOk">就是這個序號</button></div>' : '') + '</div>' +
+          (src && !src.sure ? '<div style="margin-top:6px;font-size:14px;color:#8a4f06">系統推測是 ' + esc(src.text) + '，還沒確認。<button type="button" class="btn btn-sm" id="mZ2SrcOk">就是這個序號</button></div>' : '') +
+          (askHk ? '<div id="mZ2SameBox" style="margin-top:6px;font-size:14px;color:#8a4f06">交易明細這個序號是「' + esc(String(askHk.item || '').split('\n')[0].slice(0, 30)) + '」，品名不同，所以沒帶發貨日。<button type="button" class="btn btn-sm" id="mZ2Same">是同一筆，帶入 ' + esc(fmtMD(askHk.shipDate)) + '</button><br>不是的話，請把序號改成正確的。</div>' : '') + '</div>' +
         '<div class="field full w4">' + fLabel('尺寸 / 商品註記', 'H') + '<textarea id="mZ2Note" class="msg-box" style="min-height:80px" placeholder="同海快註記內容">' + esc(cur.note || '') + '</textarea></div>' +
       '</div>',
       function(){
@@ -3927,7 +3942,7 @@ function renderZhu2Into(body, rerender){
         var qty = $('mZ2Qty').value === '' ? '' : num($('mZ2Qty').value);
         var inc = num($('mZ2In').value), exp = num($('mZ2Out').value);
         var srcTxt = ($('mZ2Src').value || '').trim(), srcIds = null;
-        if (srcTxt !== srcOld){
+        if (srcTxt !== srcOld || confirmSrc){
           var ps = parseHkSeqs(srcTxt, editRec);
           if (ps.err){ toast(ps.err); $('mZ2Src').focus(); return; }
           srcIds = ps.ids;
@@ -3955,6 +3970,10 @@ function renderZhu2Into(body, rerender){
           showCopyBanner('已新增朱二紀錄。點右側複製 A–D 欄貼回 Excel（日期 G 欄：' + (sd || '—') + '）：', [item, qty, inc||'', exp||''].join('\t'));
         }
       });
+    if ($('mZ2Same')) $('mZ2Same').addEventListener('click', function(){
+      confirmSrc = true; modalDirty = true;
+      $('mZ2SameBox').textContent = '好，按儲存後會帶入發貨日。';
+    });
     if ($('mZ2SrcOk')) $('mZ2SrcOk').addEventListener('click', function(){ $('mZ2Src').value = src.text; modalDirty = true; });
   }
   if ($('btnZ2Dups')) $('btnZ2Dups').addEventListener('click', function(){ openZhu2Dups(rerender); });
@@ -4626,7 +4645,6 @@ function applyRemoteData(remote, cfg){
   saveSyncBackup();
   DATA = Object.assign(emptyData(), remote);
   fixPrepaidHaikuai(DATA);
-  syncZhu2NotesFromHaikuai(DATA);
   saveData({ keepSyncMeta: true });
   cfg.lastSyncedTs = num(DATA.syncTs);
   cfg.lastSyncedRev = Math.round(num(DATA.syncRev));
