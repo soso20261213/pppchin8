@@ -205,9 +205,12 @@ button.tag-cat2.sent:hover{background:#b80000}
 .z2-card{padding:8px 10px;margin-bottom:8px}
 .z2-head{display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px;margin-bottom:7px}
 .z2-sums{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.z2-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 14px}
+.z2-sums{align-items:baseline}
 .z2-sums strong{font-size:15px;color:var(--ink)}
 .z2-sums strong.amt-in{color:#146c43}
 .z2-sums strong.amt-out{color:#b02a1d}
+.z2-sums .z2-net strong{font-size:24px;font-weight:800;line-height:1.2}
 .z2-head .search{min-width:150px;max-width:260px;margin-left:auto}
 .z2-btns{display:flex;gap:6px;flex-wrap:wrap}
 @media (min-width:761px){
@@ -296,6 +299,11 @@ button.tag-cat2.sent:hover{background:#b80000}
   .kpis{grid-template-columns:repeat(2,1fr)}
   .wrap{padding:10px 10px 76px}
   .topbar{padding:10px 12px}
+  /* 手機：按鈕與篩選各排成一列，左右滑動，不換行 */
+  .toolbar,.pill-row,.z2-line{flex-wrap:nowrap;width:100%;min-width:0;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .toolbar::-webkit-scrollbar,.pill-row::-webkit-scrollbar,.z2-line::-webkit-scrollbar{display:none}
+  .toolbar>*,.pill-row>*,.z2-line>*{flex-shrink:0;white-space:nowrap}
+  .z2-line .z2-sums{flex-wrap:nowrap}
   .kpi-val{font-size:18px}
   .form-grid{grid-template-columns:1fr}
   .field.full{grid-column:auto}
@@ -456,14 +464,14 @@ button.tag-cat2.sent:hover{background:#b80000}
       </div>
     </div>
     <div class="toolbar no-print">
+      <button type="button" class="btn" id="btnExportJson">匯出 JSON</button>
+      <label class="btn" style="cursor:pointer">匯入 JSON<input type="file" id="fileImportJson" accept=".json" hidden></label>
+      <button type="button" class="btn" id="btnPrint">列印</button>
+      <button type="button" class="btn btn-warn" id="btnClearData">清空</button>
       <button type="button" class="btn btn-primary" id="btnOpenReadonly" style="display:none">開啟本機 Excel</button>
       <button type="button" class="btn" id="btnSaveBackXlsx" style="display:none" title="將目前計算結果寫回原 Excel 檔（寫入前會再次確認）">存回原檔</button>
       <label class="btn btn-primary" id="lblImportXlsx" style="cursor:pointer">匯入 Excel (.xlsx)<input type="file" id="fileImportXlsx" accept=".xlsx,.xls" hidden></label>
       <button type="button" class="btn" id="btnExportXlsx" title="另存為純數值報表新檔，不會覆蓋您的原始公式 Excel">匯出最新 Excel</button>
-      <button type="button" class="btn" id="btnExportJson">匯出 JSON</button>
-      <label class="btn" style="cursor:pointer">匯入 JSON<input type="file" id="fileImportJson" accept=".json" hidden></label>
-      <button type="button" class="btn" id="btnPrint">列印</button>
-      <button type="button" class="btn btn-warn btn-sm" id="btnClearData">清空</button>
     </div>
   </header>
 
@@ -549,7 +557,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.53';
+var APP_VERSION = 'v4.54';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2647,7 +2655,10 @@ function renderHaikuai(){
         '</div>' : '') +
     '</div>';
 
+  // 重畫後保留狀態、分類列原本滑到的位置
+  var pillLeft = Array.prototype.map.call(el.querySelectorAll('.pill-row'), function(p){ return p.scrollLeft; });
   el.innerHTML = html;
+  el.querySelectorAll('.pill-row').forEach(function(p, i){ p.scrollLeft = pillLeft[i] || 0; });
 
   $('btnAddHk').addEventListener('click', function(){ openHaikuaiModal(null); });
   if ($('btnBatchWeight')) $('btnBatchWeight').addEventListener('click', openBatchWeightModal);
@@ -3230,15 +3241,16 @@ function renderZhu2Into(body, rerender){
       '</div>' : '') +
     '<div class="card z2-card">' +
       '<div class="z2-head">' +
+        '<div class="z2-line">' +
         '<h3 class="card-title">朱二帳本 ' + rows.length + ' 筆</h3>' +
         '<div class="z2-sums no-print">' +
-          '<span>淨額 <strong class="' + ((allIn - allOut) >= 0 ? 'amt-in' : 'amt-out') + '">' + fmtInt(allIn - allOut) + '</strong></span>' +
+          '<span class="z2-net">淨額 <strong class="' + ((allIn - allOut) >= 0 ? 'amt-in' : 'amt-out') + '">' + fmtInt(allIn - allOut) + '</strong></span>' +
           '<span>入帳 <strong>' + fmtInt(allIn) + '</strong></span>' +
           '<span>支出 <strong>' + fmtInt(allOut) + '</strong></span>' +
           '<span title="海快分類 2 共 ' + hk2Count + ' 筆">海快2 <strong>' + fmtInt(hk2Twd) + '</strong></span>' +
           '<span title="朱二支出 − 海快2">差額 <strong>' + (diff > 0 ? '+' : '') + fmtInt(diff) + '</strong></span>' +
           (q ? '<span>篩選 入帳 <strong>' + fmtInt(totIn) + '</strong>／支出 <strong>' + fmtInt(totOut) + '</strong></span>' : '') +
-        '</div>' +
+        '</div></div>' +
         '<input type="search" class="search no-print" id="lSearch" placeholder="搜尋明細、日期、清單序號" value="' + esc(ui.ledgerQuery) + '">' +
         '<div class="z2-btns no-print">' +
           '<button type="button" class="btn btn-sm" id="btnZ2SelFiltered">全選篩選</button>' +
