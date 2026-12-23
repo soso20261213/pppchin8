@@ -470,10 +470,10 @@ button.tag-cat2.sent:hover{background:#b80000}
       <label class="btn" style="cursor:pointer">匯入 JSON<input type="file" id="fileImportJson" accept=".json" hidden></label>
       <button type="button" class="btn" id="btnPrint">列印</button>
       <button type="button" class="btn btn-warn" id="btnClearData">清空</button>
-      <button type="button" class="btn btn-primary" id="btnOpenReadonly" style="display:none">開啟本機 Excel</button>
+      <button type="button" class="btn btn-primary hidden" id="btnOpenReadonly" style="display:none">開啟本機 Excel</button>
       <button type="button" class="btn" id="btnSaveBackXlsx" style="display:none" title="將目前計算結果寫回原 Excel 檔（寫入前會再次確認）">存回原檔</button>
-      <label class="btn btn-primary" id="lblImportXlsx" style="cursor:pointer">匯入 Excel (.xlsx)<input type="file" id="fileImportXlsx" accept=".xlsx,.xls" hidden></label>
-      <button type="button" class="btn" id="btnExportXlsx" title="另存為純數值報表新檔，不會覆蓋您的原始公式 Excel">匯出最新 Excel</button>
+      <label class="btn btn-primary hidden" id="lblImportXlsx" style="cursor:pointer">匯入 Excel (.xlsx)<input type="file" id="fileImportXlsx" accept=".xlsx,.xls" hidden></label>
+      <button type="button" class="btn hidden" id="btnExportXlsx" title="另存為純數值報表新檔，不會覆蓋您的原始公式 Excel">匯出最新 Excel</button>
     </div>
   </header>
 
@@ -559,7 +559,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.55';
+var APP_VERSION = 'v4.56';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1646,7 +1646,7 @@ function renderEmptyBox(target, title, desc){
   target.innerHTML =
     '<div class="card empty">' +
     '<h3>' + esc(title || '尚未匯入 Excel 資料') + '</h3>' +
-    '<p>' + esc(desc || '點上方「匯入 Excel (.xlsx)」或「開啟本機 Excel（唯讀）」載入您的活頁簿。所有資料僅存於本機，不會上傳。') + '</p>' +
+    '<p>' + esc(desc || '點下方「立即匯入 Excel」載入您的活頁簿，或用上方「匯入 JSON」還原備份。所有資料僅存於本機，不會上傳。') + '</p>' +
     '<button type="button" class="btn btn-primary" onclick="document.getElementById(\'fileImportXlsx\').click()">立即匯入 Excel (.xlsx)</button>' +
     '</div>';
 }
