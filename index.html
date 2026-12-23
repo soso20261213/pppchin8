@@ -236,6 +236,12 @@ button.tag-cat2.sent:hover{background:#b80000}
 }
 .batch-bar{background:#fdecd9;border:1.5px solid #e6b486;border-radius:12px;padding:8px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .batch-bar strong{color:var(--accent-dark)}
+.addr-show{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);margin-bottom:8px}
+.addr-show label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--ink);min-height:28px}
+.addr-move{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.addr-drag{padding:4px 8px;font-size:17px;line-height:1.2;color:var(--muted);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.addr-card.dragging{opacity:.45}
+.addr-card.drop{outline:2.5px dashed var(--accent);outline-offset:-2px}
 .addr-opt{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;font-size:12.5px}
 .addr-opt:hover{border-color:var(--accent);background:var(--accent-soft)}
 .addr-opt input{margin-top:3px;flex-shrink:0}
@@ -563,7 +569,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.61';
+var APP_VERSION = 'v4.62';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2474,7 +2480,7 @@ function openShipDialog(){
   if (addrs.length){
     addrHtml = '<div style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto">' +
       addrs.map(function(a, i){
-        return '<label class="addr-opt"><input type="radio" name="sdAddr" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '><span>' + esc(a.text) + '</span></label>';
+        return '<label class="addr-opt"><input type="radio" name="sdAddr" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '><span>' + esc(addrText(a)) + '</span></label>';
       }).join('') +
       '<label class="addr-opt"><input type="radio" name="sdAddr" value="__NONE__"><span style="color:var(--muted)">不附收貨地址</span></label>' +
     '</div>';
@@ -2553,7 +2559,7 @@ function openShipDialog(){
     var checked = document.querySelector('input[name="sdAddr"]:checked');
     if (!checked || checked.value === '__NONE__') return '';
     var idx = parseInt(checked.value, 10);
-    return addrs[idx] ? addrs[idx].text : '';
+    return addrs[idx] ? addrText(addrs[idx]) : '';
   }
   function refreshPreview(){
     ui.hkTransport = $('sdTransport').value;
@@ -4131,6 +4137,30 @@ function openAddressModal(editIdx){
   if (ta){ setTimeout(function(){ ta.focus(); }, 30); }
 }
 
+/* 找出地址文字裡的身分證號和手機號。先把身分證換成記號，避免兩串數字黏在一起時認錯 */
+var ADDR_ID_RE = /(?:身[分份]證(?:字號|號碼|號)?\s*[:：]?\s*)?[A-Za-z][1289]\d{8}/g;
+var ADDR_TEL = '(?:(?:TEL|電話|手機|行動)(?:號碼|號)?\\s*[:：]?\\s*)?(?:\\+?886[-\\s]?|0)9\\d{2}[-\\s]?\\d{3}[-\\s]?\\d{3}(?!\\d)';
+function addrParts(text){
+  var ids = [], t = String(text || '').replace(ADDR_ID_RE, function(m){ ids.push(m); return '\u0001'; });
+  return { t: t, ids: ids, tel: new RegExp('(^|\\D)' + ADDR_TEL, 'i').test(t) };
+}
+/* 依這筆地址的勾選，輸出要給人看的文字；原始資料不動 */
+function addrText(a){
+  var p = addrParts(a.text), t = p.t, n = 0;
+  if (a.hideTel){
+    t = t.replace(new RegExp('[(（]\\s*' + ADDR_TEL + '\\s*[)）]', 'gi'), ' ')
+      .replace(new RegExp('(^|\\D)' + ADDR_TEL, 'gi'), '$1 ');
+  }
+  t = t.replace(/\u0001/g, function(){ var id = p.ids[n++]; return a.hideId ? ' ' : id; });
+  return a.hideTel || a.hideId ? t.replace(/[ \t]{2,}/g, ' ').trim() : t;
+}
+function moveAddress(from, to){
+  var l = DATA.addresses;
+  if (from === to || !l[from] || to < 0 || to >= l.length) return;
+  l.splice(to, 0, l.splice(from, 1)[0]);
+  saveData();
+  renderAddresses();
+}
 function renderAddresses(){
   var el = $('view-address');
   if (!DATA.addresses.length){
@@ -4146,7 +4176,7 @@ function renderAddresses(){
     return;
   }
   var q = (ui.addrQuery || '').trim().toLowerCase();
-  var list = DATA.addresses.map(function(a, i){ return { text: a.text, idx: i }; })
+  var list = DATA.addresses.map(function(a, i){ return { text: a.text, idx: i, a: a }; })
     .filter(function(a){ return !q || a.text.toLowerCase().indexOf(q) > -1; });
   el.innerHTML =
     '<div class="card">' +
@@ -4155,11 +4185,20 @@ function renderAddresses(){
       '<div class="filters no-print"><input type="search" class="search" id="addrSearch" placeholder="搜尋地址或姓名..." value="' + esc(ui.addrQuery) + '"></div>' +
       '<div class="addr-grid">' +
       list.map(function(a){
-        return '<div class="addr-card"><p class="addr-text">' + esc(a.text) + '</p>' +
+        var p = addrParts(a.text);
+        return '<div class="addr-card" data-acard="' + a.idx + '"><p class="addr-text">' + esc(addrText(a.a)) + '</p>' +
+          (p.ids.length || p.tel ? '<div class="addr-show no-print">顯示' +
+            (p.ids.length ? '<label><input type="checkbox" class="chk" data-ashow="hideId" data-i="' + a.idx + '"' + (a.a.hideId ? '' : ' checked') + '>身分證</label>' : '') +
+            (p.tel ? '<label><input type="checkbox" class="chk" data-ashow="hideTel" data-i="' + a.idx + '"' + (a.a.hideTel ? '' : ' checked') + '>手機號</label>' : '') +
+          '</div>' : '') +
           '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
             '<button type="button" class="btn btn-primary btn-sm" data-acopy="' + a.idx + '">複製地址</button>' +
             '<button type="button" class="btn btn-sm" data-aedit="' + a.idx + '">改</button>' +
             '<button type="button" class="btn btn-sm btn-warn" data-adel="' + a.idx + '">刪</button>' +
+            (q || DATA.addresses.length < 2 ? '' : '<span class="addr-move">' +
+              '<button type="button" class="btn btn-sm" data-amove="-1" data-i="' + a.idx + '" aria-label="往前移"' + (a.idx ? '' : ' disabled') + '>◀</button>' +
+              '<button type="button" class="btn btn-sm" data-amove="1" data-i="' + a.idx + '" aria-label="往後移"' + (a.idx < DATA.addresses.length - 1 ? '' : ' disabled') + '>▶</button>' +
+              '<span class="addr-drag" data-adrag="' + a.idx + '" title="按住拖曳到想要的位置">⠿</span></span>') +
           '</div></div>';
       }).join('') +
       '</div>' +
@@ -4170,10 +4209,54 @@ function renderAddresses(){
     ui.addrQuery = val; renderAddresses();
     var ns = $('addrSearch'); if (ns){ ns.focus(); try { ns.setSelectionRange(pos, pos); } catch(err){} }
   });
+  el.querySelectorAll('[data-ashow]').forEach(function(cb){
+    cb.addEventListener('change', function(){
+      var a = DATA.addresses[parseInt(cb.getAttribute('data-i'), 10)], k = cb.getAttribute('data-ashow');
+      if (!a) return;
+      if (cb.checked) delete a[k]; else a[k] = true;
+      saveData();
+      renderAddresses();
+      toast((k === 'hideId' ? '身分證' : '手機號') + (cb.checked ? '會' : '不會') + '出現在這筆地址');
+    });
+  });
+  el.querySelectorAll('[data-amove]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var i = parseInt(b.getAttribute('data-i'), 10);
+      moveAddress(i, i + parseInt(b.getAttribute('data-amove'), 10));
+    });
+  });
+  // 按住 ⠿ 拖曳：滑鼠和手指都可以，放在哪張卡片上就移到那個位置
+  el.querySelectorAll('[data-adrag]').forEach(function(h){
+    h.addEventListener('pointerdown', function(e){
+      e.preventDefault();
+      var from = parseInt(h.getAttribute('data-adrag'), 10), card = h.closest('.addr-card'), over = null;
+      try { h.setPointerCapture(e.pointerId); } catch(err){}
+      card.classList.add('dragging');
+      function move(ev){
+        var hit = document.elementFromPoint(ev.clientX, ev.clientY);
+        hit = hit && hit.closest('[data-acard]');
+        if (hit === over) return;
+        if (over) over.classList.remove('drop');
+        over = hit && hit !== card ? hit : null;
+        if (over) over.classList.add('drop');
+      }
+      function end(ev){
+        h.removeEventListener('pointermove', move);
+        h.removeEventListener('pointerup', end);
+        h.removeEventListener('pointercancel', end);
+        card.classList.remove('dragging');
+        if (over) over.classList.remove('drop');
+        if (ev.type === 'pointerup' && over) moveAddress(from, parseInt(over.getAttribute('data-acard'), 10));
+      }
+      h.addEventListener('pointermove', move);
+      h.addEventListener('pointerup', end);
+      h.addEventListener('pointercancel', end);
+    });
+  });
   el.querySelectorAll('[data-acopy]').forEach(function(b){
     b.addEventListener('click', function(){
       var idx = parseInt(b.getAttribute('data-acopy'), 10);
-      if (DATA.addresses[idx]) copyText(DATA.addresses[idx].text, '已複製地址');
+      if (DATA.addresses[idx]) copyText(addrText(DATA.addresses[idx]), '已複製地址');
     });
   });
   el.querySelectorAll('[data-aedit]').forEach(function(b){
