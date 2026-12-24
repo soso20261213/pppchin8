@@ -599,7 +599,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.80';
+var APP_VERSION = 'v4.81';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2960,6 +2960,13 @@ function openPackPicker(focusId){
   if (cur) cur.scrollIntoView({ block: 'center' });
 }
 
+/* 請款明細的數量和單價：支出每筆都要有，沒填數量當 1；入帳沒有單價 */
+function z2BillQty(z){ return num(z.qty) > 0 ? fmtDec(z.qty, 0) : num(z.expense) > 0 ? '1' : ''; }
+function z2BillUnit(z){
+  if (!(num(z.expense) > 0)) return '';
+  var q = num(z.qty) > 0 ? num(z.qty) : 1, u = num(z.expense) / q;
+  return q === 1 ? fmtInt(z.expense) : fmtDec(u, u < 10 ? 2 : 1);
+}
 /* 補運費怎麼下單：每 199.5 元一筆，剩下的用 1 元商品補，不到 1 元算 1 元 */
 var PAY_BIG = 199.5, PAY_BIG_URL = 'https://item.taobao.com/item.htm?id=766440024998', PAY_ONE_URL = 'https://item.taobao.com/item.htm?id=766440512269';
 function splitPay(need){
@@ -4571,7 +4578,7 @@ function renderZhu2Into(body, rerender){
       if (hasExp) amtParts.push('🔴 支出 ' + fmtInt(r.expense));
       if (hasInc) amtParts.push('🟢 入帳 ' + fmtInt(r.income));
       var dTxt = r.shipDate ? '[' + fmtMD(r.shipDate) + '] ' : '';
-      var qTxt = (r.qty !== '' && num(r.qty) > 0) ? ' ×' + fmtDec(r.qty, 0) : '';
+      var qTxt = (z2BillQty(r) ? ' ×' + z2BillQty(r) : '') + (z2BillUnit(r) ? '，單價 ' + z2BillUnit(r) : '');
       lines.push(dTxt + r.item + qTxt + '｜' + (amtParts.join(' / ') || '0'));
 
       visualRowsHtml +=
@@ -4689,9 +4696,9 @@ function renderZhu2Into(body, rerender){
         ctx.textAlign = 'right';
         ctx.font = '600 14px "Noto Sans TC","Microsoft JhengHei",sans-serif';
         ctx.fillStyle = '#4a3a2c';
-        ctx.fillText((r.qty !== '' && num(r.qty) > 0) ? fmtDec(r.qty, 0) : '', xQty, cy);
+        ctx.fillText(z2BillQty(r), xQty, cy);
         ctx.fillStyle = '#756254';
-        ctx.fillText((hasExp && num(r.qty) > 1 && num(r.unitPrice) > 0) ? fmtDec(r.unitPrice, 1) : '', xUnit, cy);
+        ctx.fillText(z2BillUnit(r), xUnit, cy);
 
         ctx.font = '800 15.5px "Noto Sans TC","Microsoft JhengHei",sans-serif';
         if (hasInc){
