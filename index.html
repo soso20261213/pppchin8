@@ -306,6 +306,13 @@ button.tag-cat2.sent:hover{background:#b80000}
 #btnLockFab{position:fixed;right:14px;bottom:14px;z-index:8000;padding:7px 13px;border-radius:999px;border:1px solid var(--border-strong);background:var(--card);color:var(--muted);font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.1)}
 #btnLockFab:hover{color:var(--ink);background:var(--tray)}
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);z-index:9999;background:#3d352d;color:#fffdf8;padding:9px 16px;border-radius:999px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:.2s;max-width:92vw;text-align:center}
+.st-bar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:8100;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid var(--border-strong);border-radius:16px;background:var(--card);box-shadow:0 8px 28px rgba(40,34,28,.28);font-size:15px;white-space:nowrap}
+.st-bar .st-sel{background-image:none;padding:9px 16px;font-size:15px;cursor:pointer}
+.st-bar .st-sel:disabled{opacity:.35;cursor:default}
+.st-x{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;padding:8px 4px;cursor:pointer;text-decoration:underline}
+@media (max-width:760px){.st-bar{bottom:54px;width:calc(100% - 20px);flex-wrap:wrap;justify-content:center;gap:8px 6px}.st-bar span{flex:1 0 calc(100% - 90px)}.st-bar .st-sel{padding:9px 8px;font-size:14px;order:2}}
+body:has(#stBar) #toast{bottom:104px}
+@media (max-width:760px){body:has(#stBar) #toast{bottom:164px}}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
 .footer{margin-top:20px;text-align:center;font-size:12px;color:var(--muted);padding:10px 0}
@@ -599,7 +606,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.85';
+var APP_VERSION = 'v4.86';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2868,33 +2875,60 @@ function setPackBox(h, i, on){
   if (Object.keys(m).length){ ui.hkBoxSel[h.id] = m; ui.hkSelected[h.id] = true; }
   else setPackSel(h.id, false);
 }
-/* 有勾選、而且已發未到的：回傳 [{ h, idx }]，idx 是分箱的箱號，沒分箱是 null。還沒發的不算 */
-function arrivedPicks(){
+/* 勾選的裡面，改成 nv 會變動的：回傳 [{ h, idx }]，idx 是分箱的箱號，沒分箱是 null。
+   改「已到台」只算已發未到的，還沒發的不會直接變到台 */
+function statusPicks(nv){
+  function ok(st){ return nv === 'received' ? st === 'transit' : st !== nv; }
   var out = [];
   getSelectedHaikuai().forEach(function(h){
-    if (!hasBoxes(h)){ if (getShipStatus(h) === 'transit') out.push({ h: h, idx: null }); return; }
-    var m = ui.hkBoxSel[h.id];
-    var idx = h.boxes.map(function(b, i){ return i; }).filter(function(i){ return (!m || m[i]) && boxState(h, h.boxes[i]).s === 'transit'; });
+    if (!hasBoxes(h)){ if (ok(getShipStatus(h))) out.push({ h: h, idx: null }); return; }
+    var base = !ui.hkBoxSel[h.id] && nv === 'received' ? h.boxes.map(function(b, i){ return i; }) : pickedBoxes(h);
+    var idx = base.filter(function(i){ return ok(boxState(h, h.boxes[i]).s); });
     if (idx.length) out.push({ h: h, idx: idx });
   });
   return out;
 }
-/* 勾選的一起改成已到台，發貨日不動 */
-function markArrived(){
-  var list = arrivedPicks(), skip = getSelectedHaikuai().length - list.length;
-  if (!list.length){ toast('勾選的裡面沒有「已發未到」的商品'); return; }
-  var names = list.slice(0, 12).map(function(x){ return '・' + (x.h.item || '—') + (x.idx && x.idx.length < x.h.boxes.length ? '（' + x.idx.length + ' 箱）' : ''); }).join('\n');
-  if (!confirm('把這 ' + list.length + ' 筆改成「已到台」？\n\n' + names + (list.length > 12 ? '\n…還有 ' + (list.length - 12) + ' 筆' : '') + (skip ? '\n\n另外 ' + skip + ' 筆還沒發貨或早就到台，不會改' : ''))) return;
+/* 勾選的一起改狀態：有發貨日的不動，沒有的填今天；改回未發會清掉發貨日 */
+function setPickedStatus(nv){
+  var LABEL = { pending:'未發', transit:'已發未到', received:'已到台' }, today = todayISO().replace(/-/g, '/');
+  var list = statusPicks(nv), skip = getSelectedHaikuai().length - list.length;
+  if (!list.length){ toast('勾選的裡面沒有可以改成「' + LABEL[nv] + '」的商品'); return; }
+  var names = list.slice(0, 12).map(function(x){
+    return '・' + (x.h.item || '—') + (x.idx && x.idx.length < x.h.boxes.length ? '（' + x.idx.length + ' 箱）' : '') + '　目前' + LABEL[x.idx ? boxState(x.h, x.h.boxes[x.idx[0]]).s : getShipStatus(x.h)];
+  }).join('\n');
+  if (!confirm('把這 ' + list.length + ' 筆改成「' + LABEL[nv] + '」？\n\n' + names + (list.length > 12 ? '\n…還有 ' + (list.length - 12) + ' 筆' : '') +
+    (nv === 'pending' ? '\n\n注意：發貨日會一起清掉' : '') +
+    (skip ? '\n\n另外 ' + skip + ' 筆' + (nv === 'received' ? '還沒發貨或早就到台' : '不用改') + '，不會動到' : ''))) return;
   list.forEach(function(x){
-    if (x.idx) x.idx.forEach(function(i){ setBoxStates(x.h, [i], 'received', boxState(x.h, x.h.boxes[i]).d); });
-    else { x.h.shipStatus = 'received'; x.h.shipped = true; }
+    if (x.idx) x.idx.forEach(function(i){ setBoxStates(x.h, [i], nv, nv === 'pending' ? '' : boxState(x.h, x.h.boxes[i]).d || today); });
+    else {
+      x.h.shipStatus = nv;
+      x.h.shipped = nv !== 'pending';
+      x.h.shipDate = nv === 'pending' ? '' : x.h.shipDate || today;
+    }
   });
   ui.hkSelected = {};
   ui.hkBoxSel = {};
+  if (nv === 'received') showAllStatus();
   DATA.updatedAt = nowStamp();
   saveData();
   renderAll();
-  toast('已把 ' + list.length + ' 筆改成「已到台」');
+  toast('已把 ' + list.length + ' 筆改成「' + LABEL[nv] + '」');
+}
+/* 改成已到台後回到全部狀態，才不會停在空的「已發未到」 */
+function showAllStatus(){
+  if (ui.hkShipFilter === 'all') return;
+  ui.hkShipFilter = 'all';
+  ui.hkPage = 1;
+}
+/* 有勾選就浮在畫面下方，捲到哪都按得到 */
+function statusBarHtml(n){
+  if (!n) return '';
+  return '<div class="st-bar no-print" id="stBar" role="group" aria-label="勾選的一起改狀態"><span>勾選 <strong>' + n + '</strong> 筆，改成</span>' +
+    [['pending','未發'],['transit','已發未到'],['received','已到台']].map(function(o){
+      var c = statusPicks(o[0]).length;
+      return '<button type="button" class="st-sel st-' + o[0] + '" data-st-to="' + o[0] + '"' + (c ? '' : ' disabled') + '>' + o[1] + (c && c < n ? '（' + c + '）' : '') + '</button>';
+    }).join('') + '<button type="button" class="st-x" id="stBarClear">取消勾選</button></div>';
 }
 function isNarrow(){ return window.matchMedia('(max-width:760px)').matches; }
 
@@ -3277,13 +3311,13 @@ function renderHaikuai(){
 
   var shipPills = [['all','全部狀態'], ['pending','未發 (' + cntPending + ')'], ['transit','已發未到 (' + cntTransit + ')'], ['received','已到台 (' + cntReceived + ')']];
   var catPills = [['__ALL__','全分類 (' + DATA.haikuai.length + ')']].concat(cats.map(function(c){ return [c.key, c.key + ' (' + c.count + ')']; }));
-  // 狀態、分類預設收合，只顯示目前選的那一個；點開才列出全部，選好自動收回
+  // 狀態一直攤開，看得到各有幾筆；分類預設收合，點開才列出全部，選好自動收回
   function pillRow(name, pills, cur, attr){
-    if (ui.hkPillOpen !== name){
+    if (name !== 'ship' && ui.hkPillOpen !== name){
       var on = pills.filter(function(p){ return p[0] === cur; })[0] || [cur, cur];
       return '<div class="pill-row closed"><button type="button" class="cpill' + (on === pills[0] ? '' : ' active') + '" data-pill-open="' + name + '" aria-expanded="false">' + esc(on[1]) + ' ▾</button></div>';
     }
-    return '<div class="pill-row"><button type="button" class="cpill" data-pill-open="" aria-expanded="true">收合 ▴</button>' + pills.map(function(p){
+    return '<div class="pill-row">' + (name === 'ship' ? '' : '<button type="button" class="cpill" data-pill-open="" aria-expanded="true">收合 ▴</button>') + pills.map(function(p){
       return '<button type="button" class="cpill' + (p[0] === cur ? ' active' : '') + '" ' + attr + '="' + esc(p[0]) + '">' + esc(p[1]) + '</button>';
     }).join('') + '</div>';
   }
@@ -3333,7 +3367,7 @@ function renderHaikuai(){
       (d ? '<div class="hk-adj-d">' + (d > 0 ? '+' : '') + fmtInt(d) + '元</div>' : '');
   }
 
-  var arrived = arrivedPicks().length, pagePicked = pageRows.filter(function(o){ return ui.hkSelected[o.row.id]; }).length;
+  var pagePicked = pageRows.filter(function(o){ return ui.hkSelected[o.row.id]; }).length;
   var html =
     '<div class="card">' +
       '<div class="card-head">' +
@@ -3356,7 +3390,6 @@ function renderHaikuai(){
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
             packTransportSelect('hkBarTransport') +
             '<button type="button" class="btn btn-primary btn-sm" id="btnOpenShipDialog">產生集運訊息</button>' +
-            (arrived ? '<button type="button" class="btn btn-sm" id="btnArrived" style="border-color:#c93b2b;color:#a82216">改成已到台（' + arrived + ' 筆）</button>' : '') +
             '<button type="button" class="btn btn-sm" id="btnClearSel">取消勾選</button>' +
           '</div>' +
         '</div>' +
@@ -3421,6 +3454,7 @@ function renderHaikuai(){
 
   // 重畫後保留狀態、分類列原本滑到的位置
   var pillLeft = Array.prototype.map.call(el.querySelectorAll('.pill-row'), function(p){ return p.scrollLeft; });
+  html += statusBarHtml(selCount) + (selCount ? '<div class="no-print" style="height:96px"></div>' : '');
   el.innerHTML = html;
   el.querySelectorAll('.pill-row').forEach(function(p, i){ p.scrollLeft = pillLeft[i] || 0; });
 
@@ -3503,7 +3537,8 @@ function renderHaikuai(){
     pageRows.forEach(function(o){ if (!on || !ui.hkSelected[o.row.id]) setPackSel(o.row.id, on); });
     softRenderHaikuai();
   });
-  if ($('btnArrived')) $('btnArrived').addEventListener('click', markArrived);
+  el.querySelectorAll('[data-st-to]').forEach(function(b){ b.addEventListener('click', function(){ setPickedStatus(b.getAttribute('data-st-to')); }); });
+  if ($('stBarClear')) $('stBarClear').addEventListener('click', function(){ ui.hkSelected = {}; ui.hkBoxSel = {}; softRenderHaikuai(); });
   el.querySelectorAll('[data-hk-sel]').forEach(function(cb){
     cb.addEventListener('change', function(){
       var id = cb.getAttribute('data-hk-sel');
@@ -3525,9 +3560,10 @@ function renderHaikuai(){
       var r = DATA.haikuai.find(function(x){ return x.id === id; });
       if (!r) return;
       var nv = selEl.value;
-      // 勾了好幾筆，從其中一筆選「已到台」就是要一起改；按取消則全部不動
-      if (nv === 'received' && ui.hkSelected[id] && getShipStatus(r) === 'transit' && arrivedPicks().length > 1){
-        markArrived();
+      // 勾了好幾筆，從其中一筆改狀態就是要一起改；按取消則全部不動
+      var picks = ui.hkSelected[id] ? statusPicks(nv) : [];
+      if (picks.length > 1 && picks.some(function(x){ return x.h === r; })){
+        setPickedStatus(nv);
         renderHaikuai();
         return;
       }
@@ -3537,6 +3573,7 @@ function renderHaikuai(){
       if (nv === 'transit' && !r.shipDate) r.shipDate = todayISO().replace(/-/g, '/');
       if (nv === 'received' && !r.shipDate) r.shipDate = todayISO().replace(/-/g, '/');
       if (nv === 'pending') r.shipDate = '';
+      if (nv === 'received') showAllStatus();
       saveData();
       renderHaikuai();
       toast(nv === 'received' ? '已改為「已到台」（紅色）' : (nv === 'transit' ? '已改為「已發未到」（桔色）' : '已改回「未發」'));
