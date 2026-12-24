@@ -599,7 +599,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.82';
+var APP_VERSION = 'v4.83';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -4413,14 +4413,6 @@ function renderZhu2Into(body, rerender){
   var q = (ui.ledgerQuery || '').trim().toLowerCase();
   var allIn = 0, allOut = 0;
   DATA.zhu2.forEach(function(r){ allIn += num(r.income); allOut += num(r.expense); });
-  var hk2Count = 0, hk2Twd = 0;
-  DATA.haikuai.forEach(function(r){
-    if (String(r.cat || '').trim() === '2'){
-      hk2Count++;
-      hk2Twd += billTwd(r);
-    }
-  });
-  var diff = allOut - hk2Twd;
 
   var rows = order.filter(function(obj){
     return !q ||
@@ -4476,8 +4468,6 @@ function renderZhu2Into(body, rerender){
           '<span class="z2-net">淨額 <strong class="' + ((allIn - allOut) >= 0 ? 'amt-in' : 'amt-out') + '">' + fmtInt(allIn - allOut) + '</strong></span>' +
           '<span>入帳 <strong>' + fmtInt(allIn) + '</strong></span>' +
           '<span>支出 <strong>' + fmtInt(allOut) + '</strong></span>' +
-          '<span title="海快分類 2 共 ' + hk2Count + ' 筆">海快2 <strong>' + fmtInt(hk2Twd) + '</strong></span>' +
-          '<span title="朱二支出 − 海快2">差額 <strong>' + (diff > 0 ? '+' : '') + fmtInt(diff) + '</strong></span>' +
           (q ? '<span>篩選 入帳 <strong>' + fmtInt(totIn) + '</strong>／支出 <strong>' + fmtInt(totOut) + '</strong></span>' : '') +
         '</div></div>' +
         '<input type="search" class="search no-print" id="lSearch" placeholder="搜尋明細、日期、清單序號" value="' + esc(ui.ledgerQuery) + '">' +

@@ -1,6 +1,6 @@
 // 同網域的 App 共用快取空間：只清自己前綴的舊快取，不動其他 App
 const PREFIX = 'pppchin8-ali-';
-const CACHE = 'pppchin8-ali-v4.82';
+const CACHE = 'pppchin8-ali-v4.83';
 const ASSETS = [
   './',
   './index.html',
