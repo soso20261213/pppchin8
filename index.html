@@ -110,6 +110,8 @@ a{color:var(--accent)}
 .search{flex:1;min-width:180px;max-width:340px;padding:7px 12px;border-radius:10px;border:1px solid var(--border-strong);background:#fff;outline:none;font-size:13px}
 .search:focus{border-color:var(--accent)}
 .pill-row{display:flex;flex-wrap:wrap;gap:5px}
+.pill-line{display:contents}
+.tool-line{display:flex;gap:6px;flex-wrap:wrap}
 .cpill{padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--tray);font-size:12px;font-weight:700;cursor:pointer}
 .cpill.active{background:var(--accent);border-color:var(--accent);color:#fffdf8}
 
@@ -337,6 +339,12 @@ body:has(#stBar) #toast{bottom:104px}
   .toolbar>*,.pill-row>*,.z2-line>*{flex-shrink:0;white-space:nowrap}
   .z2-line .z2-sums{flex-wrap:nowrap}
   .pill-row.closed{width:auto}
+  /* 功能按鈕一行、狀態和分類一行，左右滑；右邊淡出表示後面還有 */
+  .pill-line,.tool-line{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;width:100%;min-width:0;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-right:22px;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 26px),transparent)}
+  .pill-line::-webkit-scrollbar,.tool-line::-webkit-scrollbar{display:none}
+  .tool-line>*,.pill-line>.btn{flex:0 0 auto;white-space:nowrap}
+  .tool-line>#btnAddHk{order:-1}
+  .pill-line>.pill-row{flex:0 0 auto;width:auto;overflow:visible}
   #hkSearch{min-width:120px}
   .kpi-val{font-size:18px}
   .form-grid{grid-template-columns:1fr}
@@ -606,7 +614,7 @@ body:has(#stBar) #toast{bottom:104px}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.86';
+var APP_VERSION = 'v4.87';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -3375,8 +3383,7 @@ function renderHaikuai(){
         '<div class="card-sub">目前匯率：<strong>' + fmtDec(curRates.rate, 2) + '</strong>｜運台：<strong>' + fmtDec(curRates.shipRate, 2) + '</strong>' +
           '<button type="button" class="sum-more no-print" id="hkSumMore" aria-expanded="' + !!ui.hkSumOpen + '">' + (ui.hkSumOpen ? '收合 ▴' : '總計 ▾') + '</button>' +
           '<div' + (ui.hkSumOpen ? '' : ' hidden') + '>台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg｜<span style="color:#a82216;font-weight:700">紅=已到台</span>・<span style="color:#b56509;font-weight:700">桔=已發未到</span>・<span>黑=未發</span></div></div></div>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap" class="no-print">' +
-          '<button type="button" class="btn btn-sm" id="btnPackPick">勾選打包</button>' +
+        '<div class="tool-line no-print">' +
           '<button type="button" class="btn btn-sm" id="btnOpenAlipay">支付寶代付訊息</button>' +
           '<button type="button" class="btn btn-sm" id="btnBatchWeight">批次補重量</button>' +
           '<button type="button" class="btn btn-sm" id="btnBatchDate">補發貨日</button>' +
@@ -3395,8 +3402,8 @@ function renderHaikuai(){
         '</div>' +
       '<div class="filters no-print">' +
         '<input type="search" class="search" id="hkSearch" placeholder="搜尋商品、運單號、發貨日..." value="' + esc(ui.hkQuery) + '">' +
-        pillRow('ship', shipPills, ui.hkShipFilter, 'data-shf') +
-        pillRow('cat', catPills, ui.hkCat, 'data-cat') +
+        '<div class="pill-line"><button type="button" class="btn btn-sm" id="btnPackPick">勾選打包</button>' + pillRow('ship', shipPills, ui.hkShipFilter, 'data-shf') +
+        pillRow('cat', catPills, ui.hkCat, 'data-cat') + '</div>' +
       '</div>' +
       '<div class="tbl-wrap"><table><thead><tr>' +
         '<th class="ctr">序號</th>' +
@@ -3453,10 +3460,10 @@ function renderHaikuai(){
     '</div>';
 
   // 重畫後保留狀態、分類列原本滑到的位置
-  var pillLeft = Array.prototype.map.call(el.querySelectorAll('.pill-row'), function(p){ return p.scrollLeft; });
+  var pillLeft = Array.prototype.map.call(el.querySelectorAll('.pill-line,.tool-line'), function(p){ return p.scrollLeft; });
   html += statusBarHtml(selCount) + (selCount ? '<div class="no-print" style="height:96px"></div>' : '');
   el.innerHTML = html;
-  el.querySelectorAll('.pill-row').forEach(function(p, i){ p.scrollLeft = pillLeft[i] || 0; });
+  el.querySelectorAll('.pill-line,.tool-line').forEach(function(p, i){ p.scrollLeft = pillLeft[i] || 0; });
 
   $('hkSumMore').addEventListener('click', function(){ ui.hkSumOpen = !ui.hkSumOpen; softRenderHaikuai(); });
   $('btnAddHk').addEventListener('click', function(){ openHaikuaiModal(null); });
