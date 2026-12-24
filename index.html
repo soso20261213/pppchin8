@@ -599,7 +599,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.81';
+var APP_VERSION = 'v4.82';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -1822,7 +1822,7 @@ function hasUnsavedEdits(){
   try { m = num(localStorage.getItem(FILE_MARK_KEY)); } catch(e){}
   return DATA.hasData && m > 0 && num(DATA.syncTs) > m;
 }
-function isPhone(){ return /Android|iPhone|iPad/i.test(navigator.userAgent); }
+function isPhoneDevice(){ return /Android|iPhone|iPad/i.test(navigator.userAgent); }
 /* 手機雲端硬碟開著「僅透過 Wi-Fi 傳輸檔案」時，用行動網路不會更新清單 */
 function onMobileData(){ return !!(navigator.connection && navigator.connection.type === 'cellular'); }
 function openNoFileTip(){
@@ -2868,7 +2868,7 @@ function setPackBox(h, i, on){
   if (Object.keys(m).length){ ui.hkBoxSel[h.id] = m; ui.hkSelected[h.id] = true; }
   else setPackSel(h.id, false);
 }
-function isPhone(){ return window.matchMedia('(max-width:760px)').matches; }
+function isNarrow(){ return window.matchMedia('(max-width:760px)').matches; }
 
 /* 勾選打包：整個畫面只列包裹，勾選時不重畫，關掉才更新交易明細 */
 function openPackPicker(focusId){
@@ -3469,7 +3469,7 @@ function renderHaikuai(){
       var id = cb.getAttribute('data-hk-sel');
       setPackSel(id, cb.checked);
       // 手機的表格太小，一勾就開大畫面接著勾
-      if (cb.checked && isPhone()) openPackPicker(id);
+      if (cb.checked && isNarrow()) openPackPicker(id);
       else softRenderHaikuai();
     });
   });
@@ -3536,7 +3536,7 @@ function renderHaikuai(){
       var o = boxAt(cb.getAttribute('data-box-sel'));
       if (!o.h) return;
       setPackBox(o.h, o.i, cb.checked);
-      if (cb.checked && isPhone()) openPackPicker(o.h.id);
+      if (cb.checked && isNarrow()) openPackPicker(o.h.id);
       else softRenderHaikuai();
     });
   });
@@ -5703,7 +5703,7 @@ function bindEvents(){
     e.target.value = '';
   });
   // 手機選檔案時按了返回，多半是找不到新檔
-  $('fileImportJson').addEventListener('cancel', function(){ if (isPhone()) openNoFileTip(); });
+  $('fileImportJson').addEventListener('cancel', function(){ if (isPhoneDevice()) openNoFileTip(); });
   $('btnPrint').addEventListener('click', function(){ window.print(); });
   $('btnClearData').addEventListener('click', function(){
     if (!confirm('確定要清空本機已匯入的所有海快帳務資料？（不會影響您的原始 Excel 檔案）')) return;
