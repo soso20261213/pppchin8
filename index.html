@@ -599,7 +599,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.84';
+var APP_VERSION = 'v4.85';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -3260,8 +3260,9 @@ function renderHaikuai(){
            fmtSeq(obj.seq, r.shipDate).indexOf(q) > -1 ||
            (hasBoxes(r) && r.boxes.some(function(b){ return hasVal(b.n) && (String(b.n).indexOf(q) > -1 || fmtSeq(b.n, r.shipDate).indexOf(q) > -1); }));
   });
-  // Sort newest (bottom of Excel / highest seq) at top
-  filtered.sort(function(a, b){ return b.seq - a.seq; });
+  // 未發在最上面，再來已發未到，最後已到台；同狀態序號大的在前
+  var stOrder = { pending: 0, transit: 1, received: 2 };
+  filtered.sort(function(a, b){ return stOrder[getShipStatus(a.row)] - stOrder[getShipStatus(b.row)] || b.seq - a.seq; });
 
   var totals = computeHaikuaiTotals(filtered.map(function(x){ return x.row; }));
   var curRates = getLastRates();
@@ -3524,6 +3525,12 @@ function renderHaikuai(){
       var r = DATA.haikuai.find(function(x){ return x.id === id; });
       if (!r) return;
       var nv = selEl.value;
+      // 勾了好幾筆，從其中一筆選「已到台」就是要一起改；按取消則全部不動
+      if (nv === 'received' && ui.hkSelected[id] && getShipStatus(r) === 'transit' && arrivedPicks().length > 1){
+        markArrived();
+        renderHaikuai();
+        return;
+      }
       clearBoxStates(r);
       r.shipStatus = nv;
       r.shipped = (nv !== 'pending');
