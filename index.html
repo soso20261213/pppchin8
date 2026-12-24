@@ -596,7 +596,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.78';
+var APP_VERSION = 'v4.79';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2123,7 +2123,7 @@ function parcelCount(list){
 }
 function buildForwarderMessage(items, transport, shipDate, addrText, freightInfo){
   var lines = [];
-  lines.push('【' + transport + '】集運發貨通知（共 ' + items.reduce(function(a, r){ return a + (hasBoxes(r) ? pickedBoxes(r).length : 1); }, 0) + ' 筆）');
+  lines.push('【' + transport + '】集運發貨通知（共' + items.reduce(function(a, r){ return a + (hasBoxes(r) ? pickedBoxes(r).length : 1); }, 0) + '筆）');
   if (shipDate) lines.push('發貨日：' + shipDate);
   lines.push('');
   var totQty = 0, totRmb = 0, totW = 0, tracks = [];
@@ -2143,31 +2143,33 @@ function buildForwarderMessage(items, transport, shipDate, addrText, freightInfo
       totQty += b.q;
       totRmb += b.rmb;
       totW += b.w;
-      if (b.t) parts.push(b.t);
-      parts.push(r.item || '（未填品名）');
-      var priceTxt = fmtDec(b.rmb, 2) + '元';
-      if (b.rmb > 0 && b.q > 1) priceTxt += '（單價 ' + fmtDec(rmb / qty, 2) + '）';
-      parts.push(priceTxt);
+      // 訊息不留空格；品名開頭是數字英文、或結尾是數字時加「：」，免得跟運單號、金額連成一串
+      var nm = String(r.item || '（未填品名）').replace(/\s+/g, ''), tk = String(b.t || '').replace(/\s+/g, '');
+      if (tk) parts.push(tk + (/^[A-Za-z0-9]/.test(nm) ? '：' : ''));
+      parts.push(nm + (/[\d.]$/.test(nm) ? '：' : ''));
+      parts.push(fmtDec(b.rmb, 2) + '元');
       parts.push(fmtDec(b.q, 0) + '個');
-      if (b.w > 0) parts.push(fmtDec(b.w, 2) + 'kg');
-      lines.push(parts.join('  '));
+      if (b.w > 0) parts.push(fmtDec(b.w, 2) + 'KG');
+      lines.push(parts.join(''));
     });
   });
   lines.push('');
-  var sumParts = ['共 ' + parcelCount(tracks) + '件', '商品 ' + fmtDec(totQty, 0) + '個', '總金額：' + fmtDec(totRmb, 2) + '元'];
-  if (totW > 0) sumParts.push('總重：' + fmtDec(totW, 2) + 'kg');
-  lines.push('合計：' + sumParts.join('  '));
+  var sumParts = ['共' + parcelCount(tracks) + '件', '商品' + fmtDec(totQty, 0) + '個', '總金額：' + fmtDec(totRmb, 2) + '元'];
+  if (totW > 0) sumParts.push('總重：' + fmtDec(totW, 2) + 'KG');
+  lines.push('合計：' + sumParts.join('，'));
   if (freightInfo && freightInfo.unitRate > 0){
     var cwDetail = freightInfo.deductKg > 0
-      ? ('原' + freightInfo.baseCW + 'kg 減' + fmtDec(freightInfo.deductKg, 1) + 'kg，單價 ')
-      : '單價 ';
+      ? ('原' + freightInfo.baseCW + 'KG減' + fmtDec(freightInfo.deductKg, 1) + 'KG，單價')
+      : '單價';
     var extraRmb = num(freightInfo.extraRmb);
-    var extraTxt = extraRmb > 0 ? ('，基本運費 ' + fmtDec(freightInfo.baseFreightRmb, 2) + '元 ＋ 註記加收 ' + fmtDec(extraRmb, 2) + '元') : '';
-    lines.push('計費重：' + freightInfo.cw + 'kg（' + cwDetail + fmtDec(freightInfo.unitRate, 1) + '元/kg' + extraTxt + '）  本次運費：' + fmtDec(freightInfo.freightRmb, 2) + '元');
-    if (freightInfo.needPay > 0){
-      lines.push('所餘運資：' + fmtDec(freightInfo.credit, 2) + ' 元  差額待補：' + fmtDec(freightInfo.needPay, 2) + ' 元（會另下單補）');
+    var extraTxt = extraRmb > 0 ? ('，基本運費' + fmtDec(freightInfo.baseFreightRmb, 2) + '元＋註記加收' + fmtDec(extraRmb, 2) + '元') : '';
+    lines.push('計費重：' + freightInfo.cw + 'KG（' + cwDetail + fmtDec(freightInfo.unitRate, 1) + '元/KG' + extraTxt + '），本次運費：' + fmtDec(freightInfo.freightRmb, 2) + '元');
+    if (num(freightInfo.credit) === 0){
+      // 沒有餘資就不列這行
+    } else if (freightInfo.needPay > 0){
+      lines.push('所餘運資：' + fmtDec(freightInfo.credit, 2) + '元，差額待補：' + fmtDec(freightInfo.needPay, 2) + '元（會另下單補）');
     } else {
-      lines.push('所餘運資：' + fmtDec(freightInfo.credit, 2) + '元  免補（剩餘 ' + fmtDec(Math.abs(freightInfo.needPay), 2) + '元）');
+      lines.push('所餘運資：' + fmtDec(freightInfo.credit, 2) + '元，免補（剩餘' + fmtDec(Math.abs(freightInfo.needPay), 2) + '元）');
     }
   }
   if (addrText){
