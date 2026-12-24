@@ -86,6 +86,9 @@ a{color:var(--accent)}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .card-title{margin:0;font-size:15.5px;font-weight:800;display:flex;align-items:center;gap:8px}
 .card-sub{font-size:12px;color:var(--muted)}
+.pay-tip{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:4px;color:#8a2a12;font-size:15px}
+.pay-tip a{padding:5px 12px;border:1.5px solid #b02a1d;border-radius:10px;background:#fff;color:#b02a1d;font-weight:700;text-decoration:none;white-space:nowrap}
+.pay-tip a b{font-size:18px}
 .sum-more{margin-left:8px;padding:4px 10px;border:1px solid var(--border);border-radius:999px;background:#fff;color:inherit;font:inherit;font-weight:700;cursor:pointer}
 
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
@@ -596,7 +599,7 @@ button.tag-cat2.sent:hover{background:#b80000}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.79';
+var APP_VERSION = 'v4.80';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -2957,6 +2960,15 @@ function openPackPicker(focusId){
   if (cur) cur.scrollIntoView({ block: 'center' });
 }
 
+/* 補運費怎麼下單：每 199.5 元一筆，剩下的用 1 元商品補，不到 1 元算 1 元 */
+var PAY_BIG = 199.5, PAY_BIG_URL = 'https://item.taobao.com/item.htm?id=766440024998', PAY_ONE_URL = 'https://item.taobao.com/item.htm?id=766440512269';
+function splitPay(need){
+  var c = Math.round(num(need) * 100), big = Math.round(PAY_BIG * 100);
+  if (!(c > 0)) return { big: 0, one: 0, extra: 0 };
+  var n = Math.floor(c / big), one = Math.ceil((c - n * big) / 100);
+  if (one * 100 >= big){ n++; one = 0; }
+  return { big: n, one: one, extra: round2((n * big + one * 100 - c) / 100) };
+}
 function openShipDialog(){
   var items = getSelectedHaikuai();
   if (!items.length){ toast('請先勾選要運回台灣的包裹'); return; }
@@ -3079,6 +3091,13 @@ function openShipDialog(){
       '<span>' + freightLabel + ' <strong>' + fmtDec(freightRmb, 2) + ' 元</strong></span>' +
       '<span>所餘運資 <strong>' + fmtDec(credit, 2) + '</strong></span>' +
       '<span>' + (needPay > 0 ? '還需補繳' : '免補・剩餘') + ' <strong style="color:' + (needPay > 0 ? '#b02a1d' : '#146c43') + '">' + fmtDec(Math.abs(needPay), 2) + ' 元</strong></span>';
+    var pay = splitPay(needPay);
+    if (pay.big || pay.one){
+      outHtml += '<div class="pay-tip"><strong>要下單</strong>' +
+        (pay.big ? '<a href="' + PAY_BIG_URL + '" target="_blank" rel="noopener noreferrer">' + PAY_BIG + ' 元 × <b>' + pay.big + '</b> 筆</a>' : '') +
+        (pay.one ? '<a href="' + PAY_ONE_URL + '" target="_blank" rel="noopener noreferrer">1 元 × <b>' + pay.one + '</b> 個</a>' : '') +
+        (pay.extra > 0 ? '<span>多付 ' + fmtDec(pay.extra, 2) + ' 元，留作餘資</span>' : '') + '</div>';
+    }
     $('sdFreightOut').innerHTML = outHtml;
     $('sdMsg').value = buildForwarderMessage(items, ui.hkTransport, ($('sdDate').value||'').trim(), getSelectedAddrText(), {
       baseCW: baseCW, deductKg: deductKg, cw: cw, unitRate: unitRate, baseFreightRmb: baseFreightRmb, extraRmb: extraRmb, freightRmb: freightRmb, credit: credit, needPay: needPay
