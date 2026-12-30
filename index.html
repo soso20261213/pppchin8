@@ -515,7 +515,7 @@ body:has(#stBar) #toast{bottom:104px}
       <div>
         <div class="brand-title">
           <h1>SO里</h1>
-          <span class="ver-badge" id="verTop">v4.88</span>
+          <span class="ver-badge" id="verTop">v4.89</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -614,7 +614,7 @@ body:has(#stBar) #toast{bottom:104px}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.88';
+var APP_VERSION = 'v4.89';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -3445,6 +3445,7 @@ function renderHaikuai(){
           '<td class="num">' + fmtDec(billUnit(r), 1) + '</td>' +
           '<td class="mono">' + (bxd ? '共 ' + r.boxes.length + ' 箱' : fillCell(r, 'tracking', noTrack(r) && st !== 'received', esc(r.tracking || '—'))) + '</td>' +
           '<td class="ctr no-print ops-sticky" style="white-space:nowrap">' +
+            '<button type="button" class="btn btn-sm" data-hk-again="' + esc(r.id) + '" style="background:#eef7f2;border-color:#9fd4b6;color:#146c43" title="帶入此商品資訊再買一次（新增交易）">再買</button> ' +
             '<button type="button" class="btn btn-sm" data-hk-edit="' + esc(r.id) + '">改</button> ' +
             '<button type="button" class="btn btn-sm btn-warn" data-hk-del="' + esc(r.id) + '">刪</button>' +
           '</td>' +
@@ -3603,6 +3604,12 @@ function renderHaikuai(){
           toast('已更新註記');
         });
       $('modalSave').textContent = '儲存註記';
+    });
+  });
+  el.querySelectorAll('[data-hk-again]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var r = DATA.haikuai.find(function(x){ return x.id === b.getAttribute('data-hk-again'); });
+      if (r) openHaikuaiModal(r, null, true);
     });
   });
   el.querySelectorAll('[data-hk-edit]').forEach(function(b){
@@ -3903,12 +3910,27 @@ function openBatchWeightModal(){
   $('bwRaw').addEventListener('input', refreshBw);
 }
 
-function openHaikuaiModal(rec, joinNow){
-  var isEdit = !!rec;
-  var bx = rec && hasBoxes(rec) ? rec.boxes.map(function(b){ return Object.assign({}, b); }) : [], bxMerged = [], bxAsked = false, bxOwnGap = rec ? realWeight(rec) - num(rec.weight) : 0;
-  var rateWas = rec ? num(rec.rate) : null, shipWas = rec ? num(rec.shipRate) : null;
+function openHaikuaiModal(rec, joinNow, asCopy){
+  var isCopy = !!(rec && asCopy);
+  var isEdit = !!(rec && !isCopy);
+  var editRec = isEdit ? rec : null;
+  var bx = isEdit && hasBoxes(rec) ? rec.boxes.map(function(b){ return Object.assign({}, b); }) : [], bxMerged = [], bxAsked = false, bxOwnGap = isEdit ? realWeight(rec) - num(rec.weight) : 0;
+  var rateWas = isEdit ? num(rec.rate) : null, shipWas = isEdit ? num(rec.shipRate) : null;
   var prev = getLastRates();
-  var r = rec || { rate: prev.rate, shipRate: prev.shipRate, cat: '', tracking: '', item: '', rmb: '', qty: 1, weight: '', shipDate: '' };
+  var r = isEdit ? rec : isCopy ? {
+    rate: prev.rate || rec.rate,
+    shipRate: prev.shipRate || rec.shipRate,
+    cat: rec.cat || '',
+    tracking: '',
+    item: rec.item || '',
+    rmb: rec.rmb,
+    qty: rec.qty || 1,
+    weight: rec.weight,
+    shipDate: '',
+    link: rec.link || '',
+    note: rec.note || '',
+    prepaid: isPrepaidItem(rec)
+  } : { rate: prev.rate, shipRate: prev.shipRate, cat: '', tracking: '', item: '', rmb: '', qty: 1, weight: '', shipDate: '' };
   var body =
     (!isEdit ?
       '<div style="background:#f3fbf7;border:1.5px solid #9fd4b6;border-radius:12px;padding:12px 13px;margin-bottom:20px" class="paste-box">' +
@@ -3939,7 +3961,7 @@ function openHaikuaiModal(rec, joinNow){
       '<div class="field w2">' + fLabel('尺寸／商品註記', 'R') + '<textarea id="mHkNote" class="msg-box" style="min-height:76px" placeholder="例如：底部 14.8×8.6、四角圓弧 7.5R">' + esc(r.note || '') + '</textarea></div>' +
     '</div>';
 
-  openModal(isEdit ? '編輯交易紀錄' : '新增交易紀錄', body, function(){
+  openModal(isEdit ? '編輯交易紀錄' : (isCopy ? '再次購買（新增交易紀錄）' : '新增交易紀錄'), body, function(){
     var item = ($('mHkItem').value || '').trim();
     if (!item){ toast('請輸入商品名稱'); return; }
     var linkRaw = ($('mHkLink').value || '').trim();
@@ -3947,7 +3969,7 @@ function openHaikuaiModal(rec, joinNow){
     if (linkRaw && !link){ toast('商品連結裡找不到網址，請重貼或清空'); $('mHkLink').focus(); return; }
     // 箱子的運單號還有單獨的舊交易：先問要不要併掉
     if (bx.length > 1){
-      var left = boxLeftovers(rec, bx).filter(function(x){ return bxMerged.indexOf(x) < 0; });
+      var left = boxLeftovers(editRec, bx).filter(function(x){ return bxMerged.indexOf(x) < 0; });
       if (left.length && !bxAsked){ bxAsked = true; absorb(left); return; }
     }
     var bxNow = bx.filter(function(b){ return b.t || num(b.w) > 0 || hasVal(b.q); });
@@ -3964,7 +3986,7 @@ function openHaikuaiModal(rec, joinNow){
     target.cat = ($('mHkCat').value || '').trim();
     target.tracking = ($('mHkTrack').value || '').trim();
     var badN = bxNow.filter(function(b, i){
-      return b.nEdit && hasVal(b.n) && (DATA.haikuai.some(function(x){ return x !== rec && bxMerged.indexOf(x) < 0 && (hkSeqNo(x) === num(b.n) || hasBoxes(x) && x.boxes.some(function(o){ return num(o.n) === num(b.n); })); }) ||
+      return b.nEdit && hasVal(b.n) && (DATA.haikuai.some(function(x){ return x !== editRec && bxMerged.indexOf(x) < 0 && (hkSeqNo(x) === num(b.n) || hasBoxes(x) && x.boxes.some(function(o){ return num(o.n) === num(b.n); })); }) ||
         bxNow.some(function(o, j){ return j !== i && num(o.n) === num(b.n); }));
     })[0];
     if (badN){ toast('原序號 ' + badN.n + ' 已經有別筆在用，請檢查'); return; }
@@ -4033,7 +4055,7 @@ function openHaikuaiModal(rec, joinNow){
     var base = bx.length ? partsBase(bx) : trackBase($('mHkTrack').value), w = num($('mHkWeight').value);
     if (!(n >= 1 && n <= 99 && n % 1 === 0)){ toast('件數請填 1 到 99'); drawBoxes(); return; }
     if (n > 1 && !base){ toast('請先填運單號，再填件數'); drawBoxes(); $('mHkTrack').focus(); return; }
-    if (rec && bx.length && bx.some(function(b){ return boxState(rec, b).s !== 'pending'; })){ toast('已經有箱子發貨了，請用下面的 ✕ 或「再加一箱」調整'); drawBoxes(); return; }
+    if (editRec && bx.length && bx.some(function(b){ return boxState(editRec, b).s !== 'pending'; })){ toast('已經有箱子發貨了，請用下面的 ✕ 或「再加一箱」調整'); drawBoxes(); return; }
     if (n === 1){ if (bx.length){ bx = []; $('mHkTrack').value = base; } }
     else bx = evenWeights(w, n).map(function(v, i){ return { t: base + '-' + (i + 1), w: v }; });
     modalDirty = true;
