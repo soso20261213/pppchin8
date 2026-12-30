@@ -499,6 +499,7 @@ body:has(#stBar) #toast{bottom:104px}
 .z2-print-title,.z2-print-summary{display:none}
 </style>
 <script src="vendor/xlsx.full.min.js"></script>
+<script src="vendor/opencc-cn2t.js"></script>
 </head>
 <body>
 
@@ -522,7 +523,7 @@ body:has(#stBar) #toast{bottom:104px}
       <div>
         <div class="brand-title">
           <h1>SO里</h1>
-          <span class="ver-badge" id="verTop">v4.91</span>
+          <span class="ver-badge" id="verTop">v4.92</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -621,7 +622,7 @@ body:has(#stBar) #toast{bottom:104px}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.91';
+var APP_VERSION = 'v4.92';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -703,6 +704,105 @@ function esc(s){
   return String(s == null ? '' : s)
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
     .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+var _s2tConv = null;
+var S2T_PRE_FIX = [
+  [/速干/g, '速乾']
+];
+var S2T_POST_FIX = [
+  [/揹包/g, '背包'],
+  [/內託/g, '內托'],
+  [/託盤/g, '托盤'],
+  [/餅託/g, '餅托'],
+  [/室內託/g, '室內托'],
+  [/吸塑託/g, '吸塑托'],
+  [/託鞋/g, '托鞋'],
+  [/託把/g, '托把'],
+  [/託架/g, '托架'],
+  [/杯託/g, '杯托'],
+  [/茶託/g, '茶托'],
+  [/蛋託/g, '蛋托'],
+  [/底託/g, '底托'],
+  [/花託/g, '花托'],
+  [/手託/g, '手托'],
+  [/腕託/g, '腕托'],
+  [/頸託/g, '頸托'],
+  [/腰託/g, '腰托'],
+  [/鞋託/g, '鞋托'],
+  [/託運/g, '托運'],
+  [/託板/g, '托板'],
+  [/垃圾鬥/g, '垃圾斗'],
+  [/笨鬥/g, '笨斗'],
+  [/畚鬥/g, '畚斗'],
+  [/漏鬥/g, '漏斗'],
+  [/煙鬥/g, '煙斗'],
+  [/熨鬥/g, '熨斗'],
+  [/速幹/g, '速乾']
+];
+function getS2tConv(){
+  if (_s2tConv === null){
+    try {
+      _s2tConv = (window.OpenCC && typeof window.OpenCC.Converter === 'function')
+        ? window.OpenCC.Converter({ from: 'cn', to: 'tw' })
+        : false;
+    } catch(e){ _s2tConv = false; }
+  }
+  return _s2tConv;
+}
+function toTrad(str){
+  if (str == null) return '';
+  var s = String(str);
+  if (!s) return s;
+  var conv = getS2tConv();
+  if (!conv) return s;
+  for (var i = 0; i < S2T_PRE_FIX.length; i++) s = s.replace(S2T_PRE_FIX[i][0], S2T_PRE_FIX[i][1]);
+  s = conv(s);
+  for (var j = 0; j < S2T_POST_FIX.length; j++) s = s.replace(S2T_POST_FIX[j][0], S2T_POST_FIX[j][1]);
+  return s;
+}
+function normalizeTraditionalData(d){
+  var target = d || DATA;
+  if (!target || typeof target !== 'object') return 0;
+  var changed = 0;
+  if (Array.isArray(target.haikuai)){
+    target.haikuai.forEach(function(r){
+      if (r && typeof r.item === 'string' && r.item){
+        var tw = toTrad(r.item);
+        if (tw !== r.item){ r.item = tw; changed++; }
+      }
+    });
+  }
+  if (Array.isArray(target.zhu2)){
+    target.zhu2.forEach(function(r){
+      if (r && typeof r.item === 'string' && r.item){
+        var tw = toTrad(r.item);
+        if (tw !== r.item){ r.item = tw; changed++; }
+      }
+    });
+  }
+  return changed;
+}
+function bindAutoTradInput(el){
+  if (!el) return;
+  var composing = false;
+  el.addEventListener('compositionstart', function(){ composing = true; });
+  el.addEventListener('compositionend', function(){ composing = false; });
+  function convertNow(notify){
+    if (composing) return;
+    var v = el.value;
+    if (!v) return;
+    var tw = toTrad(v);
+    if (tw !== v){
+      var pos = el.selectionStart;
+      el.value = tw;
+      try { if (typeof pos === 'number') el.setSelectionRange(pos, pos); } catch(err){}
+      if (notify) toast('已自動將簡體字轉為繁體字');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+  el.addEventListener('paste', function(){ setTimeout(function(){ convertNow(true); }, 0); });
+  el.addEventListener('change', function(){ convertNow(false); });
+  el.addEventListener('blur', function(){ convertNow(false); });
 }
 function num(v){
   if (v == null || v === '') return 0;
@@ -863,8 +963,12 @@ function loadData(){
     if (parsed && typeof parsed === 'object'){
       DATA = Object.assign(emptyData(), parsed);
       fixPrepaidHaikuai(DATA);
+      var s2tCnt = normalizeTraditionalData(DATA);
       recalcZhu2Balances(DATA);
       syncZhu2FromHk();
+      if (s2tCnt > 0){
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(DATA)); } catch(e){}
+      }
     }
   } catch(e){}
 }
@@ -1384,7 +1488,7 @@ function parseWorkbook(wb, filename, extras){
     // Always capture the latest rate / shipRate even from pre-filled template rows
     if (num(r[0]) > 0) next.lastRate = num(r[0]);
     if (num(r[1]) > 0) next.lastShipRate = num(r[1]);
-    var item = String(r[4] || '').trim();
+    var item = toTrad(String(r[4] || '').trim());
     var tracking = String(r[3] || '').trim();
     if (!item && !tracking && !hasVal(r[5]) && !hasVal(r[7])) continue;
     var rec = {
@@ -1460,7 +1564,7 @@ function parseWorkbook(wb, filename, extras){
     if (!hasVal(zr[0]) && !hasVal(zr[2]) && !hasVal(zr[3])) continue;
     next.zhu2.push({
       seq: next.zhu2.length + 1,
-      item: String(zr[0] || '').trim(),
+      item: toTrad(String(zr[0] || '').trim()),
       qty: hasVal(zr[1]) ? num(zr[1]) : '',
       income: num(zr[2]),
       expense: num(zr[3]),
@@ -1901,6 +2005,7 @@ function importJson(file){
       }
       DATA = Object.assign(emptyData(), parsed);
       fixPrepaidHaikuai(DATA);
+      normalizeTraditionalData(DATA);
       DATA.hasData = true;
       if (!DATA.updatedAt) DATA.updatedAt = nowStamp();
       // 保留檔案原本的修改時間，兩台才比得出誰新
@@ -1935,7 +2040,7 @@ function getHaikuaiCats(){
   return Object.keys(map).sort().map(function(k){ return { key: k, count: map[k] }; });
 }
 function computeProductAnalysis(rows, query, cat, sortBy){
-  var q = (query || '').trim().toLowerCase();
+  var q = toTrad((query || '').trim()).toLowerCase();
   var gmap = {};
   rows.forEach(function(r){
     var ckey = r.cat || '(未分類)';
@@ -2747,7 +2852,7 @@ function setAdjWeight(h, w){
 }
 /* 按類別鍵「2」：還沒傳就寫入朱二，已經傳過就顯示那一筆 */
 function sendToZhu2(h, force){
-  var name = String(h.item || '').trim() || '（未填品名）';
+  var name = toTrad(String(h.item || '').trim()) || '（未填品名）';
   var date = parseMD(h.shipDate) || String(h.shipDate || '').trim();
   var twd = billTwd(h), qty = round2(h.qty);
   var match = matchZhu2(), linked = match.sent[h.id], seqNo = hkSeqLabel(h);
@@ -3032,7 +3137,7 @@ function openPackPicker(focusId){
     drawSum();
   });
   $('pkTransport').addEventListener('change', function(){ ui.hkTransport = this.value; drawSum(); });
-  bindImeSearch($('pkSearch'), function(val){ q = val.trim().toLowerCase(); limit = 100; drawList(); });
+  bindImeSearch($('pkSearch'), function(val){ q = toTrad(val.trim()).toLowerCase(); limit = 100; drawList(); });
 
   if (focusId){
     var at = all.filter(hit).map(function(o){ return o.r.id; }).indexOf(focusId);
@@ -3288,7 +3393,7 @@ function renderHaikuai(){
   }
 
   var cats = getHaikuaiCats();
-  var q = (ui.hkQuery || '').trim().toLowerCase();
+  var q = toTrad((ui.hkQuery || '').trim()).toLowerCase();
   var cntPending = 0, cntTransit = 0, cntReceived = 0;
   DATA.haikuai.forEach(function(r){
     var st = getShipStatus(r);
@@ -3979,7 +4084,7 @@ function openHaikuaiModal(rec, joinNow, asCopy){
     '</div>';
 
   openModal(isEdit ? '編輯交易紀錄' : (isCopy ? '再次購買（新增交易紀錄）' : '新增交易紀錄'), body, function(){
-    var item = ($('mHkItem').value || '').trim();
+    var item = toTrad(($('mHkItem').value || '').trim());
     if (!item){ toast('請輸入商品名稱'); return; }
     var linkRaw = ($('mHkLink').value || '').trim();
     var link = extractLink(linkRaw);
@@ -4344,6 +4449,7 @@ function openHaikuaiModal(rec, joinNow, asCopy){
   });
   drawBoxes();
   if (joinNow && joinNow.length) absorb(joinNow);
+  bindAutoTradInput($('mHkItem'));
   $('mHkItem').addEventListener('input', function(){
     if (this.value.indexOf('已付') > -1 && !$('mHkPrepaid').checked){
       $('mHkPrepaid').checked = true;
@@ -4539,7 +4645,7 @@ window.addEventListener('resize', fitZhu2Table);
 function renderZhu2Into(body, rerender){
   var order = zhu2Order();
   recalcZhu2Balances(DATA, order);
-  var q = (ui.ledgerQuery || '').trim().toLowerCase();
+  var q = toTrad((ui.ledgerQuery || '').trim()).toLowerCase();
   var allIn = 0, allOut = 0;
   DATA.zhu2.forEach(function(r){ allIn += num(r.income); allOut += num(r.expense); });
 
@@ -4918,7 +5024,7 @@ function renderZhu2Into(body, rerender){
         '<div class="field full w4">' + fLabel('尺寸 / 商品註記', 'H') + '<textarea id="mZ2Note" class="msg-box" style="min-height:80px" placeholder="同海快註記內容">' + esc(cur.note || '') + '</textarea></div>' +
       '</div>',
       function(){
-        var item = ($('mZ2Item').value||'').trim(); if(!item){ toast('請填明細'); return; }
+        var item = toTrad(($('mZ2Item').value||'').trim()); if(!item){ toast('請填明細'); return; }
         var sdRaw = ($('mZ2Date').value||'').trim();
         var sd = isEd && sdRaw === fmtMD(cur.shipDate) ? (cur.shipDate || '') : parseMD(sdRaw, isEd ? cur.shipDate : '');
         if (sd === null){ toast('日期請填月/日，例如 12/21'); $('mZ2Date').focus(); return; }
@@ -4959,6 +5065,7 @@ function renderZhu2Into(body, rerender){
       $('mZ2SameBox').textContent = '好，按儲存後會帶入發貨日。';
     });
     if ($('mZ2SrcOk')) $('mZ2SrcOk').addEventListener('click', function(){ $('mZ2Src').value = src.text; modalDirty = true; });
+    bindAutoTradInput($('mZ2Item'));
   }
   if ($('btnZ2Dups')) $('btnZ2Dups').addEventListener('click', function(){ openZhu2Dups(rerender); });
   $('btnAddZ2').addEventListener('click', function(){ openZhu2Modal(null); });
@@ -5605,6 +5712,7 @@ function applyRemoteData(remote, cfg){
   saveSyncBackup();
   DATA = Object.assign(emptyData(), remote);
   fixPrepaidHaikuai(DATA);
+  normalizeTraditionalData(DATA);
   saveData({ keepSyncMeta: true });
   cfg.lastSyncedTs = num(DATA.syncTs);
   cfg.lastSyncedRev = Math.round(num(DATA.syncRev));
@@ -5860,7 +5968,7 @@ function bindEvents(){
 /* ---------- Service Worker ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./sw.js?v=4.53').then(function(reg){
+    navigator.serviceWorker.register('./sw.js?v=4.92').then(function(reg){
       if (reg && reg.update) reg.update();
     }).catch(function(){});
   });

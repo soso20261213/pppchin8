@@ -1,13 +1,14 @@
 // 同網域的 App 共用快取空間：只清自己前綴的舊快取，不動其他 App
 const PREFIX = 'pppchin8-ali-';
-const CACHE = 'pppchin8-ali-v4.91';
+const CACHE = 'pppchin8-ali-v4.92';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icons/icon.png?v=4.29',
   './icons/apple-touch-icon.png?v=4.29',
-  './vendor/xlsx.full.min.js'
+  './vendor/xlsx.full.min.js',
+  './vendor/opencc-cn2t.js'
 ];
 
 self.addEventListener('install', (e) => {
