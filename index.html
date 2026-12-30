@@ -125,6 +125,12 @@ table{width:100%;border-collapse:collapse;font-size:14.5px;line-height:1.45}
 th,td{padding:6px 7px;border-bottom:1px solid #ece5d8;text-align:left;vertical-align:middle}
 th{background:var(--tray);font-weight:800;color:var(--ink);white-space:nowrap;position:sticky;top:0;z-index:2}
 th.ops-sticky,td.ops-sticky{position:sticky;right:0;z-index:1;box-shadow:-4px 0 8px rgba(61,53,45,.06);background:#fff}
+.btn-ops-mob{display:none}
+@media (max-width:768px){
+  .btn-ops-mob{display:inline-flex;align-items:center}
+  .mob-ops-hide th.ops-sticky,.mob-ops-hide td.ops-sticky{display:none!important}
+  th.ops-sticky,td.ops-sticky{position:static!important;box-shadow:none!important}
+}
 th.ops-sticky{z-index:3;background:var(--tray)}
 tbody tr:hover td.ops-sticky{background:#faf6ee}
 tr.row-shipped td.ops-sticky{background:#fceceb!important}
@@ -515,7 +521,7 @@ body:has(#stBar) #toast{bottom:104px}
       <div>
         <div class="brand-title">
           <h1>SO里</h1>
-          <span class="ver-badge" id="verTop">v4.89</span>
+          <span class="ver-badge" id="verTop">v4.90</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -614,7 +620,7 @@ body:has(#stBar) #toast{bottom:104px}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.89';
+var APP_VERSION = 'v4.90';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -726,8 +732,15 @@ function fmtSeq(seq, dateStr){
     if (m) yr = m[1];
   }
   if (!yr) yr = String(new Date().getFullYear());
+  yr = yr.replace(/^20/, '');
   var numStr = n < 1000 ? String(n).padStart(3, '0') : String(n);
   return yr + numStr;
+}
+function stripSeqYear(p){
+  var s = String(p || '').trim();
+  if (/^20\d\d\d{3,}$/.test(s)) return Number(s.slice(4));
+  if (/^[23]\d\d{3,}$/.test(s)) return Number(s.slice(2));
+  return Number(s);
 }
 function nowStamp(){
   var d = new Date();
@@ -2679,8 +2692,8 @@ function parseHkSeqs(text, self){
   var match = matchZhu2();
   parts.forEach(function(p){
     if (err) return;
-    if (!/^\d+$/.test(p)){ err = '清單序號請填數字，例如 20261535'; return; }
-    var n = p.length >= 7 && /^20\d\d/.test(p) ? Number(p.slice(4)) : Number(p);
+    if (!/^\d+$/.test(p)){ err = '清單序號請填數字，例如 261535'; return; }
+    var n = stripSeqYear(p);
     var h = DATA.haikuai.filter(function(x, i){ return (hasVal(x.seq) ? num(x.seq) : i + 1) === n; })[0];
     if (!h) h = DATA.haikuai.filter(function(x){ return hasBoxes(x) && x.boxes.some(function(b){ return num(b.n) === n; }); })[0];
     if (!h){ err = '交易明細沒有序號 ' + p; return; }
@@ -3384,6 +3397,7 @@ function renderHaikuai(){
           '<button type="button" class="sum-more no-print" id="hkSumMore" aria-expanded="' + !!ui.hkSumOpen + '">' + (ui.hkSumOpen ? '收合 ▴' : '總計 ▾') + '</button>' +
           '<div' + (ui.hkSumOpen ? '' : ' hidden') + '>台幣總計：' + fmtInt(totals.totalTwd) + '｜件數：' + fmtDec(totals.totalQty, 0) + '｜總重：' + fmtDec(totals.totalWeight, 1) + ' kg｜<span style="color:#a82216;font-weight:700">紅=已到台</span>・<span style="color:#b56509;font-weight:700">桔=已發未到</span>・<span>黑=未發</span></div></div></div>' +
         '<div class="tool-line no-print">' +
+          '<button type="button" class="btn btn-sm btn-ops-mob' + (ui.hkOpsOpen ? ' btn-primary' : '') + '" id="btnToggleHkOps">' + (ui.hkOpsOpen ? '隱藏操作' : '顯示操作') + '</button>' +
           '<button type="button" class="btn btn-sm" id="btnOpenAlipay">支付寶代付訊息</button>' +
           '<button type="button" class="btn btn-sm" id="btnBatchWeight">批次補重量</button>' +
           '<button type="button" class="btn btn-sm" id="btnBatchDate">補發貨日</button>' +
@@ -3405,7 +3419,7 @@ function renderHaikuai(){
         '<div class="pill-line"><button type="button" class="btn btn-sm" id="btnPackPick">勾選打包</button>' + pillRow('ship', shipPills, ui.hkShipFilter, 'data-shf') +
         pillRow('cat', catPills, ui.hkCat, 'data-cat') + '</div>' +
       '</div>' +
-      '<div class="tbl-wrap"><table><thead><tr>' +
+      '<div class="tbl-wrap' + (ui.hkOpsOpen ? '' : ' mob-ops-hide') + '"><table><thead><tr>' +
         '<th class="ctr">序號</th>' +
         '<th class="ctr no-print" title="切換狀態：未發 / 已發未到 / 已到台">狀態</th>' +
         '<th>發貨日</th><th class="ctr no-print" title="全選這一頁的商品"><label style="display:inline-flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer">打包<input type="checkbox" class="chk" id="hkSelAll"' + (pageRows.length && pagePicked === pageRows.length ? ' checked' : '') + ' aria-label="全選這一頁"></label></th><th>商品</th><th class="ctr">分類</th><th class="num">匯率</th><th class="num">數量</th><th class="num">重(kg)</th><th class="ctr" title="朱二單獨寄回台時，填集運實際收的總重，例如 104.8 收 105 就填 105；留空就照原重量算">實發重量</th><th class="num">RMB單價</th><th class="num">RMB總價</th><th class="num">台幣含運</th><th class="num">單件台幣</th><th>運單號</th><th class="ctr no-print ops-sticky">操作</th>' +
@@ -3467,6 +3481,7 @@ function renderHaikuai(){
   el.querySelectorAll('.pill-line,.tool-line').forEach(function(p, i){ p.scrollLeft = pillLeft[i] || 0; });
 
   $('hkSumMore').addEventListener('click', function(){ ui.hkSumOpen = !ui.hkSumOpen; softRenderHaikuai(); });
+  if ($('btnToggleHkOps')) $('btnToggleHkOps').addEventListener('click', function(){ ui.hkOpsOpen = !ui.hkOpsOpen; softRenderHaikuai(); });
   $('btnAddHk').addEventListener('click', function(){ openHaikuaiModal(null); });
   if ($('btnBatchDate')) $('btnBatchDate').addEventListener('click', openBatchDateModal);
   if ($('btnBatchWeight')) $('btnBatchWeight').addEventListener('click', openBatchWeightModal);
@@ -3925,7 +3940,7 @@ function openHaikuaiModal(rec, joinNow, asCopy){
     item: rec.item || '',
     rmb: rec.rmb,
     qty: rec.qty || 1,
-    weight: rec.weight,
+    weight: '',
     shipDate: '',
     link: rec.link || '',
     note: rec.note || '',
@@ -4244,7 +4259,7 @@ function openHaikuaiModal(rec, joinNow, asCopy){
   /* 序號可以填一個、多個或範圍（1504-1512、20261504-20261512） */
   function absorbSeqs(txt){
     var list = [], bad = '';
-    function no(t){ return /^20\d\d\d{3,}$/.test(t) ? Number(t.slice(4)) : Number(t); }
+    function no(t){ return stripSeqYear(t); }
     txt.replace(/\s*[-–—~～至到]\s*/g, '-').split(/[、,，;；\s]+/).filter(Boolean).forEach(function(t){
       var m = t.match(/^(\d+)(?:-(\d+))?$/), a = m && no(m[1]), z = m && no(m[2] || m[1]);
       if (!m || z < a || z - a > 60){ bad = t; return; }
