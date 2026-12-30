@@ -126,10 +126,11 @@ th,td{padding:6px 7px;border-bottom:1px solid #ece5d8;text-align:left;vertical-a
 th{background:var(--tray);font-weight:800;color:var(--ink);white-space:nowrap;position:sticky;top:0;z-index:2}
 th.ops-sticky,td.ops-sticky{position:sticky;right:0;z-index:1;box-shadow:-4px 0 8px rgba(61,53,45,.06);background:#fff}
 .btn-ops-mob{display:none}
+.mob-ops-inline{display:none;gap:5px;flex-wrap:wrap;margin-top:5px}
 @media (max-width:768px){
   .btn-ops-mob{display:inline-flex;align-items:center}
-  .mob-ops-hide th.ops-sticky,.mob-ops-hide td.ops-sticky{display:none!important}
-  th.ops-sticky,td.ops-sticky{position:static!important;box-shadow:none!important}
+  .mob-ops-inline{display:flex}
+  th.ops-sticky,td.ops-sticky{display:none!important}
 }
 th.ops-sticky{z-index:3;background:var(--tray)}
 tbody tr:hover td.ops-sticky{background:#faf6ee}
@@ -521,7 +522,7 @@ body:has(#stBar) #toast{bottom:104px}
       <div>
         <div class="brand-title">
           <h1>SO里</h1>
-          <span class="ver-badge" id="verTop">v4.90</span>
+          <span class="ver-badge" id="verTop">v4.91</span>
         </div>
         <div class="brand-meta" id="dataStatus">尚未匯入資料・純本機離線讀取（絕不覆蓋原始 Excel）</div>
       </div>
@@ -620,7 +621,7 @@ body:has(#stBar) #toast{bottom:104px}
 (function(){
 'use strict';
 
-var APP_VERSION = 'v4.90';
+var APP_VERSION = 'v4.91';
 var STORE_KEY = 'pppchin8-data-v1';
 var GATE_KEY = 'xian-apps-gate-v1';
 var GATE_HASH = '9228d90da73a7e612b0a88642a52cfcabf49f406476a3cbd0bce8132e3232ad1';
@@ -3446,6 +3447,7 @@ function renderHaikuai(){
             (isPrepaidItem(r) ? '<br><span class="prepaid-chip" title="朱二已付貨款，此處僅計運費">已付貨款・僅運費</span>' : '') +
             (r.note ? (isPrepaidItem(r) ? '' : '<br>') + '<button type="button" class="note-chip" data-hk-note="' + esc(r.id) + '" title="' + esc(r.note) + '">註記：' + esc(r.note.split('\n')[0]) + '</button>' : '') +
             (bxd ? '<br><button type="button" class="box-chip" data-hk-box="' + esc(r.id) + '" aria-expanded="' + bxOpen + '">分 ' + r.boxes.length + ' 箱' + boxBrief(r) + ' ' + (bxOpen ? '▴' : '▾') + '</button>' + boxInfo(r) : '') +
+            (ui.hkOpsOpen ? '<div class="mob-ops-inline no-print"><button type="button" class="btn btn-sm" data-hk-again="' + esc(r.id) + '" style="background:#eef7f2;border-color:#9fd4b6;color:#146c43">再買</button><button type="button" class="btn btn-sm" data-hk-edit="' + esc(r.id) + '">改</button><button type="button" class="btn btn-sm btn-warn" data-hk-del="' + esc(r.id) + '">刪</button></div>' : '') +
           '</td>' +
           '<td class="ctr">' + (String(r.cat || '').trim() === '2' ? '<button type="button" class="tag tag-cat2' + (z2Sent[r.id] ? ' sent' : num(r.weight) > 0 ? '' : ' noweight') + '" data-hk-z2="' + esc(r.id) + '" title="' + (z2Sent[r.id] ? (z2Match.sure[r.id] || z2Match.auto[r.id] || isAutoSeq(r) ? '已在朱二，點開查看' : '朱二有相同的紀錄，點開核對') : num(r.weight) > 0 ? '點一下傳到朱二' : '先填重量才能傳到朱二') + '" aria-label="' + (z2Sent[r.id] ? '分類 2，已在朱二' : num(r.weight) > 0 ? '分類 2，傳到朱二' : '分類 2，還沒填重量，不能傳到朱二') + '">2' + (z2Sent[r.id] && !z2Match.sure[r.id] && !z2Match.auto[r.id] && st !== 'received' && !isAutoSeq(r) ? '?' : '') + '</button>'
             : fillCell(r, 'cat', !String(r.cat || '').trim() && st !== 'received', String(r.cat || '').trim() ? '<span class="tag">' + esc(r.cat) + '</span>' : '')) + '</td>' +
